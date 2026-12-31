@@ -44,7 +44,9 @@ function show(mixed $value): string {
     $finished = false;
     ini_set('display_errors', '0');
     ini_set('log_errors', '0');
-    set_time_limit(5);
+    // Endless recursion must hit the memory limit, also where php.ini sets none; an endless loop hits the time limit.
+    ini_set('memory_limit', '128M');
+    set_time_limit(2);
     set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
         throw new \ErrorException($message, 0, $severity, $file, $line);
     });

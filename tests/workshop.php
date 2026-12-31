@@ -8,7 +8,7 @@ require __DIR__ . '/bootstrap.php';
 function workshopChecks(array $jobs): array {
     $running = [];
     foreach ($jobs as $name => [$lesson, $file]) {
-        $command = [PHP_BINARY, dirname(__DIR__) . '/workshop/check.php', $lesson, $file];
+        $command = [PHP_BINARY, '-d', 'memory_limit=-1', dirname(__DIR__) . '/workshop/check.php', $lesson, $file];
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
         $running[$name] = [$process, $pipes[1]];
     }
@@ -32,6 +32,7 @@ $pipeline = static fn (string $body): string => "<?php\nnamespace Workshop;\ncla
 $jobs = [
     'broken syntax' => ['2-pipeline', $write('syntax', "<?php\nclass {")],
     'endless recursion' => ['2-pipeline', $write('recursion', $pipeline('return $this->run($layers, $handler, $request);'))],
+    'endless loop' => ['2-pipeline', $write('loop', $pipeline('while (true) {}'))],
     'exit' => ['2-pipeline', $write('exit', $pipeline('exit;'))],
     'printing' => ['2-pipeline', $write('printing', $pipeline("echo 'debug'; return \$handler(\$request);"))],
     // Walks through a shared list, so calling $next twice skips a layer.
@@ -61,6 +62,7 @@ foreach ($lessons as $lesson) {
 $tests['mistakes are explained instead of crashing the tool'] = static function () use ($results): void {
     testTrue(str_contains($results['broken syntax']['error'], 'syntax error') && str_contains($results['broken syntax']['error'], '(line 2)'));
     testTrue($results['endless recursion']['error'] !== null && $results['endless recursion']['step'] !== null);
+    testTrue(str_contains($results['endless loop']['error'], 'Maximum execution time'));
     testTrue(str_contains($results['exit']['error'], 'stopped early'));
     testSame([1, 'debugdebug'], [$results['printing']['passed'], $results['printing']['output']]);
     testSame(4, $results['shared position']['passed'], 'The last step catches a shared position.');
