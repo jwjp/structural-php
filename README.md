@@ -1,6 +1,6 @@
 # structural-php
 
-**[Try it in your browser](https://jiwon.io/structural-php/)** — change the framework, send requests and see every step inside, without installing anything.
+**[Try it in your browser](https://jiwon.io/structural-php/)** — change the framework, send requests and see every step inside, without installing anything. Also [in Korean (한국어)](https://jiwon.io/structural-php/ko/).
 
 `structural-php` is a small PHP framework built from scratch to study how framework internals work. Each part is short enough to read in one sitting and has its own walkthrough in [`docs/`](docs/):
 
@@ -57,13 +57,13 @@ composer serve
 
 ## Build it yourself
 
-The [workshop](workshop/README.md) has five lessons in which you write a container, a pipeline, a router, a template compiler and a query builder from an almost empty file. A checker gives you one step at a time and explains what is still wrong:
+The [workshop](workshop/README.md) has eight lessons in which you write a container, a pipeline, a router, a template compiler, a query builder, a migration runner, an error handler and CSRF protection from an almost empty file. A checker gives you one step at a time and explains what is still wrong:
 
 ```bash
 php bin/workshop 1
 ```
 
-The same lessons run [in the browser](https://jiwon.io/structural-php/#workshop).
+The same lessons run [in the browser](https://jiwon.io/structural-php/#workshop), also [in Korean](https://jiwon.io/structural-php/ko/#workshop) (`--lang=ko` on the command line).
 
 ## How a request flows
 

@@ -1,37 +1,58 @@
-// Sends jobs to the worker one at a time and stops PHP when it does not come back.
+// Sends jobs to PHP one at a time and throws the whole frame away when it does not answer.
 const LIMIT = 15_000;
 
-let worker = null;
+let frame = null;
 let nextId = 0;
 let queue = Promise.resolve();
 
+function start() {
+  const element = document.createElement('iframe');
+  element.setAttribute('sandbox', 'allow-scripts');
+  element.hidden = true;
+  element.title = 'PHP';
+  element.src = new URL('./runner.html', import.meta.url).href;
+  const ready = new Promise((resolve) => element.addEventListener('load', resolve, { once: true }));
+  document.body.append(element);
+  return { element, ready };
+}
+
+function stop() {
+  frame?.element.remove();
+  frame = null;
+}
+
+export class TooSlow extends Error {}
+
+/** Downloads PHP before the first run needs it. */
+export function warmUp() {
+  frame ??= start();
+}
+
 export function runPhp(job, limit = LIMIT) {
   const result = queue.then(() => new Promise((resolve, reject) => {
-    worker ??= new Worker(new URL('./worker.js', document.baseURI), { type: 'module' });
+    frame ??= start();
+    const { element, ready } = frame;
     const id = nextId++;
-    const current = worker;
     const finish = (settle, value) => {
       clearTimeout(timer);
-      current.removeEventListener('message', receive);
-      current.removeEventListener('error', broken);
+      removeEventListener('message', receive);
       settle(value);
     };
-    const receive = ({ data }) => {
-      if (data.id === id) data.failure === undefined ? finish(resolve, data.result) : finish(reject, new Error(data.failure));
+    const receive = ({ data, source }) => {
+      if (source !== element.contentWindow) return;
+      if (data.broken !== undefined) {
+        stop();
+        finish(reject, new Error(data.broken));
+      } else if (data.id === id && data.started) {
+        // The first run also downloads PHP, which may take long on a slow connection. Only PHP's own time is limited.
+        timer = setTimeout(() => { stop(); finish(reject, new TooSlow()); }, limit);
+      } else if (data.id === id) {
+        data.failure === undefined ? finish(resolve, data.result) : finish(reject, new Error(data.failure));
+      }
     };
-    const broken = (event) => {
-      worker = null;
-      finish(reject, new Error(event.message || 'PHP could not be loaded.'));
-    };
-    // An endless loop never answers, so throw the whole worker away.
-    const timer = setTimeout(() => {
-      current.terminate();
-      worker = null;
-      finish(reject, new Error(`PHP did not finish within ${limit / 1000} seconds. Is there an endless loop?`));
-    }, limit);
-    current.addEventListener('message', receive);
-    current.addEventListener('error', broken);
-    current.postMessage({ id, job });
+    let timer;
+    addEventListener('message', receive);
+    ready.then(() => element.contentWindow?.postMessage({ id, job }, '*'));
   }));
   queue = result.catch(() => {});
   return result;
