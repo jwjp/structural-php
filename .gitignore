@@ -8,3 +8,6 @@
 /.runtime/
 *.log
 /workshop/my/
+node_modules/
+/playground/dist/
+/playground/test-results/

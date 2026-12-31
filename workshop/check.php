@@ -51,19 +51,24 @@ function show(mixed $value): string {
         throw new \ErrorException($message, 0, $severity, $file, $line);
     });
     ob_start();
-    // Shutdown functions run even after a fatal error, so there is always an answer.
-    register_shutdown_function(static function () use (&$result, &$finished): void {
+    $answer = static function () use (&$result, &$finished): void {
+        if ($finished) {
+            return;
+        }
+        $finished = true;
         while (ob_get_level() > 1) {
             ob_end_clean();
         }
         $result['output'] = (string) ob_get_clean();
-        if (!$finished) {
+        if ($result['step'] !== null && $result['error'] === null) {
             $error = error_get_last();
             $result['error'] = $error === null ? 'The script stopped early. Is there an exit in your code?'
                 : strtok($error['message'], "\n") . ' (line ' . $error['line'] . ')';
         }
         echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
-    });
+    };
+    // Shutdown functions run even after a fatal error, so there is always an answer.
+    register_shutdown_function($answer);
 
     $steps = [];
     try {
@@ -84,5 +89,5 @@ function show(mixed $value): string {
         $where = $exception->getFile() === realpath($file) ? ' (line ' . $exception->getLine() . ')' : '';
         $result['error'] = $exception::class . ': ' . $exception->getMessage() . $where;
     }
-    $finished = true;
+    $answer();
 })($argv[1], $argv[2]);

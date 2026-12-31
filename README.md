@@ -1,5 +1,7 @@
 # structural-php
 
+**[Try it in your browser](https://jiwon.io/structural-php/)** — change the framework, send requests and see every step inside, without installing anything.
+
 `structural-php` is a small PHP framework built from scratch to study how framework internals work. Each part is short enough to read in one sitting and has its own walkthrough in [`docs/`](docs/):
 
 | Part | Code | Walkthrough |
@@ -60,6 +62,8 @@ The [workshop](workshop/README.md) has five lessons in which you write a contain
 ```bash
 php bin/workshop 1
 ```
+
+The same lessons run [in the browser](https://jiwon.io/structural-php/#workshop).
 
 ## How a request flows
 

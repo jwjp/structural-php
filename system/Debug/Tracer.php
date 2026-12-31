@@ -20,11 +20,12 @@ final class Tracer {
     /** @var list<int> Ids of the spans that are still running. */
     private array $running = [];
 
-    private int $origin = 0;
+    /** Nanoseconds. A float, because hrtime() returns one when the number does not fit into a 32-bit integer. */
+    private float $origin = 0.0;
 
     public function reset(): void {
         $this->spans = $this->running = [];
-        $this->origin = hrtime(true);
+        $this->origin = (float) hrtime(true);
     }
 
     /**
