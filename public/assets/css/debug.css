@@ -1,0 +1,42 @@
+/* The pages under /_trace and the debug error page. */
+.wide { width: min(1160px, calc(100% - 32px)); }
+nav a { margin-right: 14px; }
+ol, ul { list-style: none; margin: 0; padding: 0; }
+.legend { margin: 16px 0; font-size: 13px; }
+.legend li { margin: 4px 0; }
+.type { display: inline-block; min-width: 78px; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--c, #687581) 16%, transparent); color: var(--c, #687581); font-size: 12px; text-align: center; }
+.type-middleware { --c: #7a4fc9; }
+.type-route { --c: #1769aa; }
+.type-service { --c: #687581; }
+.type-action { --c: #1f7a3d; }
+.type-sql { --c: #b3541e; }
+.type-template, .type-compile { --c: #a8326e; }
+.spans { border-top: 1px solid #d9dee3; }
+.spans ol { margin-left: 11px; padding-left: 11px; border-left: 1px solid #d9dee3; }
+.spans summary { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
+.spans summary:hover { background: rgb(127 127 127 / 10%); }
+.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details[open] > summary .label { white-space: pre-wrap; overflow-wrap: anywhere; }
+.time { width: 84px; flex: none; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.bar { width: 220px; height: 8px; flex: none; border-radius: 2px; background: rgb(127 127 127 / 14%); }
+.bar rect { fill: #4c86c6; }
+.failed, .status-4, .status-5, .error { color: #ae273c; }
+.status-2 { color: #1f7a3d; }
+.error { overflow-wrap: anywhere; }
+dl { margin: 2px 0 10px 86px; font-size: 13px; }
+dt { margin-top: 6px; color: #687581; }
+dd { margin: 0; overflow-wrap: anywhere; }
+.code { margin: 12px 0; padding: 8px 0; overflow-x: auto; border: 1px solid #d9dee3; border-radius: 6px; }
+.code li { white-space: pre; }
+.code span { display: inline-block; width: 52px; padding-right: 12px; color: #687581; text-align: right; user-select: none; }
+.code .here { background: #fde8eb; color: #20242a; }
+.calls li { margin: 8px 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .bar { display: none; } dl { margin-left: 0; } }
+@media (prefers-color-scheme: dark) {
+    .type { background: color-mix(in srgb, var(--c, #9aa5b0) 34%, transparent); color: #e6e9ec; }
+    .spans, .spans ol, .code { border-color: #343a41; }
+    .code .here { background: #3a1d23; color: #e6e9ec; }
+    .failed, .status-4, .status-5, .error { color: #f08a9a; }
+    .status-2 { color: #7ccb94; }
+    dt, .code span { color: #9aa5b0; }
+}

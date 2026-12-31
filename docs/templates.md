@@ -26,7 +26,7 @@ The engine makes the safe choice the short one, and moves templates out of the w
 @include('partials/row', ['extra' => 1])
 ```
 
-A directive is recognised only when it does not follow a letter, digit or `@`, so `mail@example.com` stays text. Put a space or line break before a directive that follows text.
+A directive is recognised only when it does not follow a letter, digit or `@`, so `mail@example.com` stays text. Put a space or line break before a directive that follows text. The closing directives (`@endif`, `@endforeach`, `@endsection`) may follow text directly.
 
 ## Compiling
 

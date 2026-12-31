@@ -33,7 +33,7 @@ class Compiler {
         | @(?<literal> \{\{ .*? \}\} | \{!! .*? !!\} | @(?=[a-z]) )
         | \{!! (?<raw>  (?: [^\'"!] | ' . self::STRING . ' | !(?!!\}) )*+ ) !!\} (?<rawEnd>  \r?\n )?
         | \{\{ (?<echo> (?: [^\'"}] | ' . self::STRING . ' | \}(?!\}) )*+ ) \}\} (?<echoEnd> \r?\n )?
-        | (?<![\w@]) @(?<block> else | endif | endforeach | endsection ) \b
+        | (?: (?<![\w@]) @(?=else) | (?<!@) @(?=end) ) (?<block> else | endif | endforeach | endsection ) \b
         | (?<![\w@]) @(?<directive> if | elseif | foreach | extends | section | yield | include ) \b
             (?: [ \t]* (?<args> \( (?: [^()\'"] | ' . self::STRING . ' | (?&args) )*+ \) ) )? (?<directiveEnd> \r?\n )?
         | (?<unclosed> \{\{ | \{!! )

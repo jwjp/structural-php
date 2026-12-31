@@ -12,7 +12,7 @@ foreach (['system', 'src', 'public', 'tests', 'database'] as $directory) {
         }
     }
 }
-$files[] = "{$root}/bin/migrate";
+array_push($files, "{$root}/bin/migrate", "{$root}/bin/console");
 sort($files);
 
 // Each check is its own PHP process, so run a few of them side by side.

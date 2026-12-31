@@ -14,3 +14,9 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
     th, .note { color: #9aa5b0; }
     .blocked { background: #3a1d23; color: #f08a9a; }
 }
+a { color: #1769aa; }
+form { display: flex; flex-wrap: wrap; gap: 8px; }
+input { padding: 6px 8px; border: 1px solid #aab4bd; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+button { padding: 6px 14px; border: 0; border-radius: 6px; background: #1769aa; color: #fff; font: inherit; cursor: pointer; }
+@media (prefers-color-scheme: dark) { a { color: #7db7ea; } }
+h1 code { font-size: inherit; }

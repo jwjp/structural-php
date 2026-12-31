@@ -24,6 +24,11 @@ class Request {
         return array_change_key_case($this->headers)[strtolower($name)] ?? null;
     }
 
+    /** Browsers ask for text/html when a page is opened; API clients usually do not. */
+    public function wantsHtml(): bool {
+        return str_contains(strtolower((string) $this->header('Accept')), 'text/html');
+    }
+
     /** Query parameters for reads, the parsed body for writes. HEAD must see what GET sees. */
     public function input(): array {
         return in_array($this->method, ['GET', 'HEAD'], true) ? $this->query : $this->body;

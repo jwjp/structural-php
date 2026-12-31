@@ -107,7 +107,7 @@ class View {
         return preg_match('#<\?php /\* ' . self::SOURCE . '(.+) \*/$#D', $tail, $match) ? $match[1] : null;
     }
 
-    private function evaluate(string $name, array $data): string {
+    protected function evaluate(string $name, array $data): string {
         $__path = $this->compiled($name);
         $__view = $this;
         $level = ob_get_level();
@@ -142,11 +142,7 @@ class View {
             if (!is_dir($this->cachePath) && !mkdir($this->cachePath, 0775, true) && !is_dir($this->cachePath)) {
                 throw new TemplateException('Cannot create the template cache directory.');
             }
-            try {
-                $php = $this->compiler->compile((string) file_get_contents($source));
-            } catch (TemplateException $exception) {
-                throw new TemplateException("Template '{$name}': {$exception->getMessage()}", 0, $exception);
-            }
+            $php = $this->compile($name, $source);
             // Name the source at the end, so line numbers stay the same as in the template.
             $php .= '<?php /* ' . self::SOURCE . str_replace('*/', '', $source) . ' */';
             // Write to a temporary file first so a concurrent request never includes half a file.
@@ -157,5 +153,13 @@ class View {
             }
         }
         return $target;
+    }
+
+    protected function compile(string $name, string $source): string {
+        try {
+            return $this->compiler->compile((string) file_get_contents($source));
+        } catch (TemplateException $exception) {
+            throw new TemplateException("Template '{$name}': {$exception->getMessage()}", 0, $exception);
+        }
     }
 }

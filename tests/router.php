@@ -58,7 +58,7 @@ return [
         $response = Application::create()->handle(new Request('GET', '/sample/view'));
         testSame(200, $response->status);
         testTrue(str_contains($response->header('Content-Type'), 'text/html'));
-        testTrue(str_contains($response->body, 'Sample Content'));
+        testTrue(str_contains($response->body, 'Debug mode is off'));
         testTrue(str_contains($response->body, '<code>/foo/{fooId:\\d+}</code>'), 'Route paths must be listed.');
         testSame('nosniff', $response->header('X-Content-Type-Options'));
         testTrue(str_contains((string) $response->header('Content-Security-Policy'), "frame-ancestors 'none'"));
