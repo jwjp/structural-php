@@ -4,15 +4,20 @@ namespace App\system\Routing;
 
 use App\system\Middleware\Middleware;
 use Closure;
+use InvalidArgumentException;
 use LogicException;
 
 /**
  * One declared route: an HTTP method, a path pattern and a controller action.
  *
- * Path segments written as {name} capture one URL segment. The captured
+ * Path segments written as {name} capture one URL segment, and {name:regex}
+ * only matches segments that fit the expression, e.g. {id:\d+}. The captured
  * values are passed to the action as named arguments.
  */
 class Route {
+    /** {name} or {name:regex}; the regex may contain one level of braces, as in {year:\d{4}}. */
+    public const PLACEHOLDER = '/\{([A-Za-z_][A-Za-z0-9_]*)(?::((?:[^{}]|\{[^{}]*\})+))?\}/';
+
     /** @var list<string|Middleware|Closure> */
     private array $middleware = [];
     private ?string $name = null;
@@ -26,11 +31,36 @@ class Route {
         private readonly Routes $routes,
         private readonly string $namePrefix = ''
     ) {
-        $this->pattern = '#^' . preg_replace_callback(
-            '/\\\\\{([A-Za-z_][A-Za-z0-9_]*)\\\\}/',
-            static fn (array $match): string => '(?P<' . $match[1] . '>[^/]+)',
-            preg_quote($path, '#')
-        ) . '$#D';
+        $this->pattern = self::compile($path);
+    }
+
+    /** Turns "/foo/{id:\d+}" into "#^/foo/(?P<id>\d+)$#D", refusing paths that could never match. */
+    private static function compile(string $path): string {
+        $pattern = '';
+        $names = [];
+        $offset = 0;
+        preg_match_all(self::PLACEHOLDER, $path, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL);
+        foreach ($matches as [[$placeholder, $position], [$name], [$constraint]]) {
+            if (isset($names[$name])) {
+                throw new InvalidArgumentException("Route {$path} uses the parameter {{$name}} twice.");
+            }
+            $names[$name] = true;
+            $pattern .= self::literal(substr($path, $offset, $position - $offset), $path);
+            $pattern .= "(?P<{$name}>" . ($constraint === null ? '[^/]+' : str_replace('#', '\#', $constraint)) . ')';
+            $offset = $position + strlen($placeholder);
+        }
+        $pattern = '#^' . $pattern . self::literal(substr($path, $offset), $path) . '$#D';
+        if (@preg_match($pattern, '') === false) {
+            throw new InvalidArgumentException("Route {$path} contains an invalid expression.");
+        }
+        return $pattern;
+    }
+
+    private static function literal(string $text, string $path): string {
+        if (strpbrk($text, '{}') !== false) {
+            throw new InvalidArgumentException("Route {$path} has a malformed placeholder. Use {name} or {name:regex} with letters, digits and _ in the name.");
+        }
+        return preg_quote($text, '#');
     }
 
     /** Names the route so URLs can be generated with Routes::url(). Group name prefixes are added. */

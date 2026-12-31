@@ -16,6 +16,9 @@ use Throwable;
 class View {
     private const EXTENSION = '.tpl';
 
+    /** Marks the comment that names a compiled file's template. */
+    private const SOURCE = 'template: ';
+
     private readonly Compiler $compiler;
 
     /** @var array<string, string> Finished sections, available to @yield in layouts. */
@@ -77,7 +80,7 @@ class View {
 
     /** @internal Called by @endsection. */
     public function stopSection(): void {
-        $name = array_pop($this->openSections) ?? throw new TemplateException('@endsection without @section.');
+        $name = array_pop($this->openSections);
         $content = (string) ob_get_clean();
         // The first definition wins: a child's section overrides the layout's default.
         $this->sections[$name] ??= $content;
@@ -98,22 +101,22 @@ class View {
         return array_filter($variables, static fn (string $key): bool => !str_starts_with($key, '__'), ARRAY_FILTER_USE_KEY);
     }
 
+    /** The template a compiled file came from, or null for any other file. Line numbers are the same in both. */
+    public static function sourceOf(string $file): ?string {
+        $tail = is_file($file) ? (string) file_get_contents($file, offset: max(0, (int) filesize($file) - 4096)) : '';
+        return preg_match('#<\?php /\* ' . self::SOURCE . '(.+) \*/$#D', $tail, $match) ? $match[1] : null;
+    }
+
     private function evaluate(string $name, array $data): string {
         $__path = $this->compiled($name);
         $__view = $this;
         $level = ob_get_level();
-        $openSections = count($this->openSections);
         ob_start();
         try {
             (static function (string $__path, View $__view, array $__data): void {
                 extract($__data, EXTR_SKIP);
                 require $__path;
             })($__path, $__view, $data);
-            if (count($this->openSections) > $openSections) {
-                $section = $this->openSections[$openSections];
-                array_splice($this->openSections, $openSections);
-                throw new TemplateException("@section('{$section}') in template '{$name}' is missing @endsection.");
-            }
             return (string) ob_get_clean();
         } catch (Throwable $exception) {
             // Close buffers opened by the template, including unfinished sections.
@@ -133,13 +136,19 @@ class View {
             throw new TemplateException("Template '{$name}' does not exist.");
         }
 
-        $target = $this->cachePath . '/' . sha1($source) . '.php';
+        $target = $this->cachePath . '/' . sha1(Compiler::VERSION . $source) . '.php';
         // "<=" also recompiles when both files changed within the same second.
         if (!is_file($target) || filemtime($target) <= filemtime($source)) {
             if (!is_dir($this->cachePath) && !mkdir($this->cachePath, 0775, true) && !is_dir($this->cachePath)) {
                 throw new TemplateException('Cannot create the template cache directory.');
             }
-            $php = "<?php /* {$name} */ ?>\n" . $this->compiler->compile((string) file_get_contents($source));
+            try {
+                $php = $this->compiler->compile((string) file_get_contents($source));
+            } catch (TemplateException $exception) {
+                throw new TemplateException("Template '{$name}': {$exception->getMessage()}", 0, $exception);
+            }
+            // Name the source at the end, so line numbers stay the same as in the template.
+            $php .= '<?php /* ' . self::SOURCE . str_replace('*/', '', $source) . ' */';
             // Write to a temporary file first so a concurrent request never includes half a file.
             $temporary = $target . '.' . bin2hex(random_bytes(4)) . '.tmp';
             if (file_put_contents($temporary, $php) === false || !rename($temporary, $target)) {

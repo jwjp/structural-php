@@ -70,7 +70,7 @@ class QueryBuilder {
         return $this;
     }
 
-    public function where(string $leftCondition, string $operator, int|string|array|null $rightCondition, string $combinator = 'AND'): static {
+    public function where(string $leftCondition, string $operator, bool|int|float|string|array|null $rightCondition, string $combinator = 'AND'): static {
         $this->where[] = $this->condition($leftCondition, $operator, $rightCondition, $combinator);
         return $this;
     }
@@ -94,7 +94,7 @@ class QueryBuilder {
         return $this;
     }
 
-    public function having(string $leftCondition, string $operator, int|string|array|null $rightCondition, string $combinator = 'AND'): static {
+    public function having(string $leftCondition, string $operator, bool|int|float|string|array|null $rightCondition, string $combinator = 'AND'): static {
         $this->having[] = $this->condition($leftCondition, $operator, $rightCondition, $combinator, true);
         return $this;
     }
@@ -142,15 +142,21 @@ class QueryBuilder {
         return $this->pdo->rollBack();
     }
 
+    /**
+     * Runs $callback in a transaction and rolls back if it throws. Inside another
+     * transaction it uses a savepoint, so only the inner work is undone.
+     */
     public function transaction(callable $callback): mixed {
-        $this->beginTransaction();
+        $savepoint = $this->pdo->inTransaction() ? 'sp_' . bin2hex(random_bytes(4)) : null;
+        $savepoint === null ? $this->pdo->beginTransaction() : $this->pdo->exec("SAVEPOINT {$savepoint}");
         try {
             $result = $callback($this);
-            $this->commit();
+            $savepoint === null ? $this->commit() : $this->pdo->exec("RELEASE SAVEPOINT {$savepoint}");
             return $result;
         } catch (Throwable $exception) {
+            // MySQL ends the transaction by itself on DDL and deadlocks.
             if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
+                $savepoint === null ? $this->pdo->rollBack() : $this->pdo->exec("ROLLBACK TO SAVEPOINT {$savepoint}");
             }
             throw $exception;
         }
@@ -160,7 +166,12 @@ class QueryBuilder {
         $query = $this->query();
         $stmt = $this->pdo->prepare($query);
         foreach ($this->params as $key => $value) {
-            $stmt->bindValue($key, $value);
+            // Without a type PDO sends strings, and false becomes '', which is not a valid number.
+            $stmt->bindValue($key, $value, match (true) {
+                is_bool($value), is_int($value) => PDO::PARAM_INT,
+                $value === null => PDO::PARAM_NULL,
+                default => PDO::PARAM_STR,
+            });
         }
         if (!$stmt->execute()) {
             return false;
@@ -239,12 +250,18 @@ class QueryBuilder {
             $query .= ' LIMIT ' . $this->limit;
         }
         if ($this->offset !== null) {
-            $query .= ' OFFSET ' . $this->offset;
+            // OFFSET is only valid after LIMIT, so use the largest one when none was given.
+            $query .= ($this->limit === null ? ' LIMIT ' . PHP_INT_MAX : '') . ' OFFSET ' . $this->offset;
         }
         return $query;
     }
 
     private function writeQuery(string $query): string {
+        // Ignoring these silently would change more rows than the caller asked for.
+        if ($this->joins !== [] || $this->groupBy !== [] || $this->having !== [] || $this->orderBy !== []
+            || $this->limit !== null || $this->offset !== null) {
+            throw new InvalidArgumentException('Update and delete queries only support where conditions.');
+        }
         $where = $this->combineConditions($this->where);
         if ($where === '') {
             throw new InvalidArgumentException('Write queries require a where condition.');
@@ -252,7 +269,7 @@ class QueryBuilder {
         return $query . ' WHERE ' . $where;
     }
 
-    private function condition(string $left, string $operator, int|string|array|null $right, string $combinator, bool $allowAggregate = false): ?array {
+    private function condition(string $left, string $operator, bool|int|float|string|array|null $right, string $combinator, bool $allowAggregate = false): ?array {
         $operator = strtoupper($operator);
         $combinator = strtoupper($combinator);
         if (!in_array($operator, self::CONDITIONS, true)) {
@@ -263,9 +280,15 @@ class QueryBuilder {
         }
 
         $left = $allowAggregate ? $this->selectExpression($left) : $this->identifier($left);
-        $optional = $this->optionalValue($right);
+        // In IN ('email', 'password') the second value is a value, not an option.
+        $isList = in_array($operator, ['IN', 'NOT IN', 'BETWEEN', 'NOT BETWEEN'], true);
+        $optional = $isList ? null : $this->optionalValue($right);
         if ($optional !== null && strtoupper($optional['option']) === 'PASSWORD') {
-            $this->passwordCheck = ['column' => $left, 'value' => (string) $optional['value']];
+            if ($allowAggregate || $operator !== '=' || $combinator !== 'AND') {
+                throw new InvalidArgumentException('PASSWORD conditions only support where(column, "=", ...) combined with AND.');
+            }
+            // The row is fetched by column name, without the table alias.
+            $this->passwordCheck = ['column' => substr(strrchr('.' . $left, '.'), 1), 'value' => (string) $optional['value']];
             return null;
         }
 
@@ -300,6 +323,9 @@ class QueryBuilder {
             ];
         }
 
+        if ($right === null) {
+            throw new InvalidArgumentException("'{$left} {$operator} NULL' never matches a row. Use IS or IS NOT.");
+        }
         return ['sql' => "{$left} {$operator} " . $this->bind($this->normalizeValue($right)), 'combinator' => $combinator];
     }
 
@@ -365,6 +391,9 @@ class QueryBuilder {
     }
 
     private function bind(mixed $value): string {
+        if ($value !== null && !is_scalar($value)) {
+            throw new InvalidArgumentException('Query values must be scalar or null.');
+        }
         $key = ':p' . ++$this->bindIndex;
         $this->params[$key] = $value;
         return $key;

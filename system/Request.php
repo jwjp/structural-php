@@ -14,13 +14,19 @@ class Request {
     }
 
     public function path(): string {
-        $path = parse_url($this->uri, PHP_URL_PATH);
-        $path = is_string($path) && $path !== '' ? $path : '/';
-        return '/' . trim($path, '/') ?: '/';
+        // Not parse_url(): it rejects valid request targets such as "/foo/7:1" and reads "//foo/bar" as a host name.
+        $path = preg_replace('~^[a-z][a-z0-9+.-]*://[^/?#]*~i', '', $this->uri);
+        return '/' . trim(substr($path, 0, strcspn($path, '?#')), '/');
     }
 
+    /** Reads a header case-insensitively. */
+    public function header(string $name): ?string {
+        return array_change_key_case($this->headers)[strtolower($name)] ?? null;
+    }
+
+    /** Query parameters for reads, the parsed body for writes. HEAD must see what GET sees. */
     public function input(): array {
-        return $this->method === 'GET' ? $this->query : $this->body;
+        return in_array($this->method, ['GET', 'HEAD'], true) ? $this->query : $this->body;
     }
 
     public static function fromGlobals(?string $rawBodyOverride = null): self {
@@ -29,8 +35,8 @@ class Request {
         $rawBody = $rawBodyOverride ?? (file_get_contents('php://input') ?: '');
         $body = $_POST;
 
-        if ($method === 'POST' && isset($body['_method'])) {
-            $override = strtoupper((string) $body['_method']);
+        if ($method === 'POST' && is_string($body['_method'] ?? null)) {
+            $override = strtoupper($body['_method']);
             if (in_array($override, ['PATCH', 'PUT', 'DELETE'], true)) {
                 $method = $override;
                 unset($body['_method']);
@@ -44,7 +50,8 @@ class Request {
                 if (json_last_error() !== JSON_ERROR_NONE) {
                     throw new HttpException(400, 'Request body must contain valid JSON.');
                 }
-                if (!is_array($decoded) || array_is_list($decoded)) {
+                // {} and [] both decode to an empty array, so look at the text to tell them apart.
+                if (!is_array($decoded) || ltrim($rawBody)[0] !== '{') {
                     throw new HttpException(400, 'JSON request body must be an object.');
                 }
                 $body = $decoded;

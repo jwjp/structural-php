@@ -133,7 +133,7 @@ JSON and `application/x-www-form-urlencoded` request bodies are supported. `POST
 - `transaction(callable $callback)` with rollback on failure
 - `debug()` for inspecting SQL and parameters without executing the query
 
-Identifier and sort inputs are validated before SQL is generated. Write queries require a `where` condition.
+Identifier and sort inputs are validated before SQL is generated. Write queries require a `where` condition, and clauses a query cannot use (such as `limit` on `delete`) are errors instead of being ignored. A `transaction()` inside another one becomes a savepoint.
 
 ## Tests
 
@@ -151,7 +151,7 @@ TEST_MYSQL_PASSWORD= \
 composer test:mysql
 ```
 
-GitHub Actions runs all three on PHP 8.2 and 8.3 with a MySQL 8 service.
+GitHub Actions runs all three on PHP 8.2 to 8.5 with a MySQL 8 service.
 
 ## Upgrading from the lifecycle router
 

@@ -171,4 +171,53 @@ return [
         testThrows(fn () => $decode('"scalar"'), HttpException::class);
         testThrows(fn () => $decode('[1, 2]'), HttpException::class);
     },
+    'paths may contain colons and repeated slashes' => static function (): void {
+        testSame('/foo/7:1', (new Request('GET', '/foo/7:1'))->path());
+        testSame('/foo/bar', (new Request('GET', '//foo/bar?x=1'))->path());
+        testSame('/foo', (new Request('GET', 'http://example.test/foo/?x=1'))->path());
+        testSame('/', (new Request('GET', '?x=1'))->path());
+        testSame(404, Application::create()->handle(new Request('GET', '/missing:1'))->status, 'Not the home page.');
+    },
+    'HEAD reads the same input as GET' => static function (): void {
+        testSame(['page' => '2'], (new Request('HEAD', '/', ['page' => '2']))->input());
+        testSame('text/html', (new Request('GET', '/', headers: ['accept' => 'text/html']))->header('Accept'));
+    },
+    'an empty JSON object is a valid body and a bad _method is ignored' => static function (): void {
+        [$oldServer, $oldPost] = [$_SERVER, $_POST];
+        try {
+            $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/', 'CONTENT_TYPE' => 'application/json'];
+            $_POST = [];
+            testSame([], Request::fromGlobals(' {}')->body);
+            testThrows(fn () => Request::fromGlobals('[]'), HttpException::class);
+            $_POST = ['_method' => ['PUT']];
+            testSame('POST', Request::fromGlobals('')->method);
+        } finally {
+            [$_SERVER, $_POST] = [$oldServer, $oldPost];
+        }
+    },
+    'error messages with invalid UTF-8 still become JSON' => static function (): void {
+        $response = Application::create()->handle(new Request('GET', "/\xff"));
+        testSame(404, $response->status);
+        testSame("'GET /?' Not Found.", json_decode($response->body, true)['message']);
+    },
+    'responses keep an explicit content type' => static function (): void {
+        testSame('application/problem+json', Response::json([], 400, ['content-type' => 'application/problem+json'])->header('Content-Type'));
+        testSame('application/json; charset=utf-8', Response::json([])->header('Content-Type'));
+    },
+    'route parameters can be constrained' => static function (): void {
+        $routes = new Routes();
+        $routes->get('/items/{id:\d+}', [RouterTestController::class, 'show'])->name('item');
+        $routes->get('/items/{id:[a-z]{2}#?}', [RouterTestController::class, 'html']);
+        testSame('show', $routes->match(new Request('GET', '/items/42'))[0]->action[1]);
+        testSame('html', $routes->match(new Request('GET', '/items/ab'))[0]->action[1]);
+        testThrows(fn () => $routes->match(new Request('GET', '/items/abc')), HttpException::class);
+        testSame('/items/42', $routes->url('item', ['id' => 42]));
+        testThrows(fn () => $routes->url('item', ['id' => 'x']), InvalidArgumentException::class);
+    },
+    'rejects placeholders that could never match' => static function (): void {
+        $routes = new Routes();
+        foreach (['/a/{my-id}', '/a/{id}/{id}', '/a/{id', '/a/{id:(}'] as $path) {
+            testThrows(fn () => $routes->get($path, [RouterTestController::class, 'html']), InvalidArgumentException::class);
+        }
+    },
 ];

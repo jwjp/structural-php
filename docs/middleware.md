@@ -62,11 +62,11 @@ $routes->group('/api', function (Routes $routes): void {
 $routes->url('api.items.show', ['id' => 'a/b', 'page' => 2]);   // /api/items/a%2Fb?page=2
 ```
 
-- Each route compiles its path to a regular expression: `{fooId}` becomes the named group `(?P<fooId>[^/]+)`.
+- Each route compiles its path to a regular expression: `{fooId}` becomes the named group `(?P<fooId>[^/]+)`. `{fooId:\d+}` puts your own expression in the group, so other values are a `404`.
 - Routes are tried in declaration order. If the path matches but the method does not, the response is `405` with an `Allow` header; `OPTIONS` answers with the same list.
-- Actions are checked when they are declared, so a typo fails at startup rather than on the first request to that URL.
+- Actions and placeholders are checked when they are declared, so a typo or a repeated `{id}` fails at startup rather than on the first request to that URL.
 - `url()` encodes values, fails when a parameter is missing, and turns extra parameters into the query string.
 
 ## What a production router adds
 
-Parameter constraints (`{id:\d+}`), optional segments, a compiled single regex or tree for fast matching, cached route tables, domain and scheme routing, and the PSR-7 / PSR-15 interfaces so middleware can be shared between frameworks.
+Optional segments, a compiled single regex or tree for fast matching, cached route tables, domain and scheme routing, and the PSR-7 / PSR-15 interfaces so middleware can be shared between frameworks.

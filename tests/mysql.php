@@ -2,6 +2,7 @@
 
 use App\Application;
 use App\system\Database\Migrator;
+use App\system\QueryBuilder;
 use App\system\Request;
 
 require __DIR__ . '/bootstrap.php';
@@ -113,6 +114,28 @@ $tests = [
         $response = $app->handle(new Request('GET', '/foobar/' . $fooId));
         testSame(['bar comment'], array_column(json_decode($response->body, true), 'comment'));
         testSame(400, $app->handle(new Request('GET', '/foo/0'))->status);
+    },
+    'the query builder binds types and nests transactions' => static function () use ($pdo, $reset): void {
+        $reset();
+        $pdo->exec('CREATE TABLE widgets (id INT PRIMARY KEY AUTO_INCREMENT, active TINYINT(1) NOT NULL, note VARCHAR(255) NULL)');
+        $qb = new QueryBuilder($pdo);
+        $qb->table('widgets')->insert(['active' => false, 'note' => null])->exec();
+        testSame([['active' => 0, 'note' => null]], $qb->table('widgets')->select('active', 'note')->where('active', 'IS', false)->exec());
+
+        $qb->transaction(static function (QueryBuilder $qb): void {
+            $qb->table('widgets')->insert(['active' => true, 'note' => 'outer'])->exec();
+            testThrows(fn () => $qb->transaction(static function (QueryBuilder $qb): void {
+                $qb->table('widgets')->insert(['active' => true, 'note' => 'inner'])->exec();
+                throw new LogicException('undo the inner work only');
+            }), LogicException::class);
+        });
+        testSame([['note' => null], ['note' => 'outer']], $qb->table('widgets')->select('note')->orderBy('id', 'ASC')->exec());
+        testSame([['note' => 'outer']], $qb->table('widgets')->select('note')->orderBy('id', 'ASC')->offset(1)->exec());
+
+        $qb->table('widgets')->update(['note' => ['s3cret', 'PASSWORD']])->where('id', '=', 1)->exec();
+        $login = fn (string $password): false|array => $qb->table('widgets w')->select('w.note')
+            ->where('w.id', '=', 1)->where('w.note', '=', [$password, 'PASSWORD'])->exec();
+        testTrue($login('s3cret') !== false && $login('wrong') === false);
     },
 ];
 
