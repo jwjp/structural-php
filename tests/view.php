@@ -82,6 +82,28 @@ return [
         testThrows(fn () => $view->renderToString('../page'), TemplateException::class);
         testThrows(fn () => $view->renderToString('missing'), TemplateException::class);
     },
+    'several processes may create the cache at the same time' => static function (): void {
+        $root = viewTempDir();
+        mkdir("{$root}/views", 0775, true);
+        file_put_contents("{$root}/views/page.tpl", 'one');
+        file_put_contents("{$root}/render.php", '<?php require $argv[1];
+            while (microtime(true) < (float) $argv[4]);
+            echo (new App\\system\\View\\View($argv[2], $argv[3]))->renderToString("page");');
+        for ($round = 0; $round < 3; $round++) {
+            $start = (string) (microtime(true) + 0.3);
+            $running = [];
+            for ($i = 0; $i < 6; $i++) {
+                $command = [PHP_BINARY, "{$root}/render.php", __DIR__ . '/bootstrap.php', "{$root}/views", "{$root}/cache{$round}/views", $start];
+                $running[] = [proc_open($command, [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes), $pipes[1]];
+            }
+            foreach ($running as [$process, $output]) {
+                $text = (string) stream_get_contents($output);
+                fclose($output);
+                proc_close($process);
+                testSame('one', $text);
+            }
+        }
+    },
     'reports syntax mistakes and cleans up output buffers' => static function (): void {
         testThrows(fn () => (new Compiler())->compile('@if'), TemplateException::class);
         $level = ob_get_level();

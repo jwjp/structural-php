@@ -37,7 +37,7 @@ if ($combination !== null) {
             $response = $kernel->handle(new Request($method, $path, [], $body, ['accept' => $accept]));
             // "compile" depends on what is cached already.
             $recorded = $kernel->tracer()->spans();
-            $spans = array_map(static fn (array $span): string => "{$span['type']} {$span['label']} in " . ($recorded[$span['parent']]['label'] ?? 'nothing'),
+            $spans = array_map(static fn (array $span): string => "{$span['type']} {$span['label']} in " . ($span['parent'] === null ? 'nothing' : $recorded[$span['parent']]['label']),
                 array_values(array_filter($recorded, static fn (array $span): bool => $span['type'] !== 'compile')));
             $trace = $kernel->handle(new Request('GET', (string) $response->header('X-Trace')));
             $headers = array_diff_key($response->headers, ['X-Trace' => 0]);
