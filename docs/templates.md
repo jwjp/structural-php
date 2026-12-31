@@ -15,6 +15,7 @@ The engine makes the safe choice the short one, and moves templates out of the w
 {!! $trustedHtml !!}             raw output, only for HTML you built yourself
 {{-- comment --}}                removed from the output
 @{{ $title }}                    printed literally as {{ $title }}
+@@if                             printed literally as @if
 
 @if($a) ... @elseif($b) ... @else ... @endif
 @foreach($items as $item) ... @endforeach
@@ -29,13 +30,26 @@ A directive is recognised only when it does not follow a letter, digit or `@`, s
 
 ## Compiling
 
-`Compiler::compile()` turns the template into PHP with a few regular expressions, in this order:
+`Compiler::compile()` scans the template once with one regular expression that has an alternative for each kind of tag. Whatever matches first at a position is replaced:
 
-1. Remove `{{-- --}}` comments.
-2. Hide `@{{ }}` so later steps skip it.
-3. `{!! x !!}` becomes `<?= x ?>`.
-4. `{{ x }}` becomes `<?= $__view->e(x) ?>`.
-5. Directives become PHP. `@if($a)` becomes `<?php if ($a): ?>`. The argument pattern matches balanced parentheses and skips parentheses inside quoted strings, so `@foreach(array_filter($xs, fn ($x) => $x !== ')') as $x)` works.
+| Template | PHP |
+| --- | --- |
+| `{{-- x --}}` | nothing |
+| `@{{ x }}` | `{{ x }}` |
+| `{!! x !!}` | `<?= x ?>` |
+| `{{ x }}` | `<?= $__view->e(x) ?>` |
+| `@if($a)` | `<?php if ($a): ?>` |
+
+An earlier version made one pass per tag. Each pass also saw the output of the previous ones, so `{{ 'use @if(x)' }}` was compiled twice and came out broken. Scanning once removes that whole class of bugs.
+
+The other directives work like `@if`. The argument pattern matches balanced parentheses and skips parentheses inside quoted strings, so `@foreach(array_filter($xs, fn ($x) => $x !== ')') as $x)` works.
+
+Two details matter more than they look:
+
+- **Line breaks.** PHP swallows a line break directly after `?>`. That is welcome after `@if(...)` but not after `{{ $name }}`, so output tags print the line break themselves.
+- **Line numbers.** The compiled file has exactly as many lines as the template, and its last comment names the template. An exception on line 12 of the compiled file is therefore on line 12 of the template (`View::sourceOf()`).
+
+The compiler also keeps a stack of open blocks, so a missing `@endif` is reported with the line of its `@if`.
 
 The result is written to `.runtime/views/<sha1>.php` and reused until the template file changes. A temporary file plus `rename()` means a concurrent request never includes half a file.
 
@@ -54,4 +68,4 @@ Expressions inside `{{ }}` and directive parentheses are PHP code. Templates mus
 
 ## What a production engine adds
 
-A real tokenizer and parser instead of regular expressions (with line numbers in error messages), template inheritance with `parent()` blocks, filters (`{{ name|upper }}`), automatic context-aware escaping for attributes, JavaScript and URLs, and sandboxing for untrusted templates.
+A real tokenizer and parser instead of a regular expression, template inheritance with `parent()` blocks, filters (`{{ name|upper }}`), automatic context-aware escaping for attributes, JavaScript and URLs, and sandboxing for untrusted templates.

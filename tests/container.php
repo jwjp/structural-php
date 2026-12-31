@@ -94,4 +94,20 @@ return [
         testThrows(fn () => $container->get('missing.service'), ContainerException::class);
         testTrue(!$container->has('missing.service') && $container->has(ContainerTestLogger::class));
     },
+    'a factory may make its own class with extra arguments' => static function (): void {
+        $container = (new Container())->singleton(
+            ContainerTestNeedsScalar::class,
+            fn (Container $c) => $c->make(ContainerTestNeedsScalar::class, ['name' => 'Ada'])
+        );
+        testSame('Ada', $container->get(ContainerTestNeedsScalar::class)->name);
+        testSame($container->get(ContainerTestNeedsScalar::class), $container->get(ContainerTestNeedsScalar::class));
+
+        $container->bind('loop', fn (Container $c) => $c->get('loop'));
+        testThrows(fn () => $container->get('loop'), ContainerException::class);
+    },
+    'variadic parameters are empty unless passed by name' => static function (): void {
+        $list = static fn (ContainerTestClock ...$clocks): int => count($clocks);
+        testSame(0, (new Container())->call($list));
+        testSame(2, (new Container())->call($list, ['clocks' => [new ContainerTestFixedClock(), new ContainerTestFixedClock()]]));
+    },
 ];

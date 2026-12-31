@@ -46,4 +46,26 @@ return [
         testThrows(fn () => (new QueryBuilder(testPdo()))->table('foo')->delete()->debug(), InvalidArgumentException::class);
         testThrows(fn () => (new QueryBuilder(testPdo()))->table('foo')->delete()->where('password', '=', ['secret', 'PASSWORD'])->debug(), InvalidArgumentException::class);
     },
+    'accepts booleans in IS conditions' => static function (): void {
+        testSame('SELECT id FROM foo WHERE a IS TRUE AND b IS NOT FALSE',
+            (new QueryBuilder(testPdo()))->table('foo')->select('id')->where('a', 'IS', true)->where('b', 'IS NOT', false)->debug()['query']);
+    },
+    'list conditions never treat a value as an option name' => static function (): void {
+        $debug = (new QueryBuilder(testPdo()))->table('foo')->select('id')->where('kind', 'IN', ['email', 'password'])->debug();
+        testSame('SELECT id FROM foo WHERE kind IN (:p1, :p2)', $debug['query']);
+        testSame([':p1' => 'email', ':p2' => 'password'], $debug['params']);
+    },
+    'an offset without a limit is valid SQL' => static function (): void {
+        testSame('SELECT id FROM foo LIMIT ' . PHP_INT_MAX . ' OFFSET 5',
+            (new QueryBuilder(testPdo()))->table('foo')->select('id')->offset(5)->debug()['query']);
+    },
+    'refuses conditions and clauses it would otherwise ignore' => static function (): void {
+        $qb = static fn (): QueryBuilder => (new QueryBuilder(testPdo()))->table('foo');
+        testThrows(fn () => $qb()->delete()->where('id', '>', 1)->limit(1)->debug(), InvalidArgumentException::class);
+        testThrows(fn () => $qb()->update(['a' => 1])->where('id', '>', 1)->orderBy('id', 'ASC')->debug(), InvalidArgumentException::class);
+        testThrows(fn () => $qb()->select('id')->where('a', '=', null), InvalidArgumentException::class);
+        testThrows(fn () => $qb()->select('id')->where('a', '=', [1, 2, 3]), InvalidArgumentException::class);
+        testThrows(fn () => $qb()->select('id')->having('a', '=', ['x', 'PASSWORD']), InvalidArgumentException::class);
+        testThrows(fn () => $qb()->insert(['a' => [1, 2, 3]]), InvalidArgumentException::class);
+    },
 ];

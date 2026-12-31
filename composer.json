@@ -14,7 +14,10 @@
     "test:mysql": "@php tests/mysql.php",
     "lint": "@php tests/lint.php",
     "migrate": "@php bin/migrate",
-    "serve": "@php -S 127.0.0.1:8000 -t public public/index.php"
+    "serve": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php -S 127.0.0.1:8000 -t public public/index.php"
+    ]
   },
   "require": {
     "php": ">=8.2",

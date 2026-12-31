@@ -90,4 +90,32 @@ return [
         testThrows(fn () => $view->renderToString('boom'), RuntimeException::class);
         testSame($level, ob_get_level());
     },
+    'output is scanned once and directives without arguments leave the text alone' => static function (): void {
+        testSame('use @if(x) here', viewWith(['a' => "{{ 'use @if(x) here' }}"])->renderToString('a'));
+        testSame(' (none) ', viewWith(['a' => '@if(false)x @else (none) @endif'])->renderToString('a'));
+        testSame('}} @if(1) {!! $x !!}', viewWith(['a' => "{{ '}}' }} @@if(1) @{!! \$x !!}"])->renderToString('a'));
+    },
+    'line breaks after output tags are kept' => static function (): void {
+        testSame("a\nb\nc", viewWith(['a' => "{{ 'a' }}\n{!! 'b' !!}\nc"])->renderToString('a'));
+    },
+    'compiled files keep the line numbers of the template' => static function (): void {
+        $view = viewWith(['a' => "{{-- two\nlines --}}\n@if(true)\n{{ 'ok' }}\n{{ throw new LogicException('here') }}\n@endif"]);
+        testThrows(fn () => $view->renderToString('a'), LogicException::class, static function (LogicException $e): void {
+            testSame(5, $e->getLine());
+            testTrue(str_ends_with((string) View::sourceOf($e->getFile()), '/views/a.tpl'));
+        });
+        testSame(null, View::sourceOf(__FILE__));
+    },
+    'unbalanced blocks name the line' => static function (): void {
+        foreach ([
+            "\n@if(1)\nx" => '@if on line 2 is missing @endif.',
+            "x\n\n@endforeach" => '@endforeach on line 3 has no matching @foreach.',
+            '@if(1) @foreach([] as $a) @endif' => '@endif on line 1 has no matching @if.',
+            '@elseif(1)' => '@elseif on line 1 has no matching @if.',
+            "a\n{{ \$x" => "'{{' is never closed (line 2). Write @{{ to print it.",
+            '{{ }}' => 'Empty output tag on line 1.',
+        ] as $template => $message) {
+            testThrows(fn () => (new Compiler())->compile($template), TemplateException::class, fn ($e) => testSame($message, $e->getMessage()));
+        }
+    },
 ];

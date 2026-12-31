@@ -14,12 +14,12 @@ class Response {
         return new self(
             json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             $status,
-            ['Content-Type' => 'application/json; charset=utf-8'] + $headers
+            self::withContentType($headers, 'application/json; charset=utf-8')
         );
     }
 
     public static function html(string $body, int $status = 200, array $headers = []): self {
-        return new self($body, $status, ['Content-Type' => 'text/html; charset=utf-8'] + $headers);
+        return new self($body, $status, self::withContentType($headers, 'text/html; charset=utf-8'));
     }
 
     /** Responses are immutable; this returns a copy with one header added or replaced. */
@@ -53,5 +53,10 @@ class Response {
         if (!$head) {
             echo $this->body;
         }
+    }
+
+    /** Adds the default Content-Type unless the caller chose one, e.g. application/problem+json. */
+    private static function withContentType(array $headers, string $default): array {
+        return array_key_exists('content-type', array_change_key_case($headers)) ? $headers : ['Content-Type' => $default] + $headers;
     }
 }

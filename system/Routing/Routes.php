@@ -120,7 +120,7 @@ class Routes {
      */
     public function url(string $name, array $parameters = []): string {
         $route = $this->names[$name] ?? throw new InvalidArgumentException("No route is named '{$name}'.");
-        $path = preg_replace_callback('/\{([A-Za-z_][A-Za-z0-9_]*)}/', function (array $match) use (&$parameters, $name): string {
+        $path = preg_replace_callback(Route::PLACEHOLDER, function (array $match) use (&$parameters, $name): string {
             if (!array_key_exists($match[1], $parameters) || !is_scalar($parameters[$match[1]]) || (string) $parameters[$match[1]] === '') {
                 throw new InvalidArgumentException("Route '{$name}' needs a value for {{$match[1]}}.");
             }
@@ -128,6 +128,9 @@ class Routes {
             unset($parameters[$match[1]]);
             return $value;
         }, $route->path);
+        if ($route->match($path) === null) {
+            throw new InvalidArgumentException("The values for route '{$name}' do not fit {$route->path}.");
+        }
         return $parameters === [] ? $path : $path . '?' . http_build_query($parameters);
     }
 

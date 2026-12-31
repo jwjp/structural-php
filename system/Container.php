@@ -30,7 +30,7 @@ class Container {
     /** @var array<string, mixed> Shared results of instance() and singleton(). */
     private array $instances = [];
 
-    /** @var list<string> Classes being built right now, used to report cycles. */
+    /** @var list<string> Services being built right now, used to report cycles. */
     private array $resolving = [];
 
     public function __construct() {
@@ -68,7 +68,8 @@ class Container {
         }
         if (isset($this->bindings[$id])) {
             $binding = $this->bindings[$id];
-            $value = $this->guard($id, fn () => ($binding['factory'])($this));
+            // Marked as a factory so that it may call make($id) for the same class without looking like a cycle.
+            $value = $this->guard($id . ' (factory)', fn () => ($binding['factory'])($this));
             if ($binding['shared']) {
                 $this->instances[$id] = $value;
             }
@@ -118,6 +119,10 @@ class Container {
     private function arguments(ReflectionFunctionAbstract $function, array $parameters): array {
         $arguments = [];
         foreach ($function->getParameters() as $parameter) {
+            if ($parameter->isVariadic()) {
+                // "Any number of" includes none; only an explicit list by name is passed on.
+                return [...$arguments, ...array_values($parameters[$parameter->getName()] ?? [])];
+            }
             $arguments[] = $this->argument($parameter, $parameters);
         }
         return $arguments;

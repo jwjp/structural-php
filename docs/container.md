@@ -50,12 +50,13 @@ Each parameter is resolved by these rules, in order (`Container::argument()`):
 | --- | --- |
 | A value passed by name wins | `make(Foo::class, ['limit' => 5])` |
 | A registered class type is injected | `?PDO $pdo = null` gets the shared PDO |
+| A variadic parameter stays empty unless passed by name | `Listener ...$listeners` |
 | Otherwise a default value is kept | `int $limit = 10`, `?Logger $logger = null` |
 | Otherwise a concrete class is built | `SampleService $service` |
 | Otherwise `null` if allowed | `?Clock $clock` |
 | Otherwise it fails with the parameter name | `string $name` |
 
-The third rule is a deliberate choice: an optional dependency is only filled when you registered it. The container does not guess.
+Keeping defaults is a deliberate choice: an optional dependency is only filled when you registered it. The container does not guess.
 
 ## Method injection
 
@@ -71,7 +72,7 @@ public function updateFooById(string $fooId, Request $request): false|int
 
 - `Cannot resolve parameter $clock of Report::__construct(): Clock is an interface or abstract class. Bind a concrete class to it.`
 - `Cannot resolve parameter $name of Greeting::__construct(). Give it a class type, a default value, or pass it by name.`
-- `Circular dependency: A -> B -> A` — the container keeps a stack of classes being built (`guard()`), so a cycle fails immediately instead of overflowing the stack.
+- `Circular dependency: A -> B -> A` — the container keeps a stack of classes being built (`guard()`), so a cycle fails immediately instead of overflowing the stack. A factory for `A` may still call `make(A::class, [...])`: running the factory and building the class are tracked as two different steps.
 
 ## What a production container adds
 

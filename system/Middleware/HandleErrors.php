@@ -27,7 +27,7 @@ class HandleErrors implements Middleware {
     public static function render(Throwable $exception): Response {
         if ($exception instanceof HttpException) {
             return Response::json(
-                ['message' => $exception->getMessage(), 'code' => $exception->status()],
+                ['message' => self::utf8($exception->getMessage()), 'code' => $exception->status()],
                 $exception->status(),
                 $exception->headers()
             );
@@ -35,5 +35,10 @@ class HandleErrors implements Middleware {
 
         error_log($exception::class . ': ' . $exception->getMessage() . ' in ' . $exception->getFile() . ':' . $exception->getLine());
         return Response::json(['message' => HttpException::defaultMessage(500), 'code' => 500], 500);
+    }
+
+    /** Messages can quote the request path, and a path may contain bytes that JSON cannot encode. */
+    private static function utf8(string $message): string {
+        return preg_match('//u', $message) ? $message : preg_replace('/[^\x20-\x7E]/', '?', $message);
     }
 }
