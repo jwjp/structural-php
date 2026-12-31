@@ -2,7 +2,7 @@
 
 $root = dirname(__DIR__);
 $files = [];
-foreach (['system', 'src', 'public', 'tests', 'database'] as $directory) {
+foreach (['system', 'src', 'public', 'tests', 'database', 'workshop'] as $directory) {
     $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
         "{$root}/{$directory}", FilesystemIterator::SKIP_DOTS
     ));
@@ -12,7 +12,7 @@ foreach (['system', 'src', 'public', 'tests', 'database'] as $directory) {
         }
     }
 }
-array_push($files, "{$root}/bin/migrate", "{$root}/bin/console");
+array_push($files, "{$root}/bin/migrate", "{$root}/bin/console", "{$root}/bin/workshop");
 sort($files);
 
 // Each check is its own PHP process, so run a few of them side by side.

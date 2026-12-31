@@ -53,6 +53,14 @@ composer migrate -- migrate
 composer serve
 ```
 
+## Build it yourself
+
+The [workshop](workshop/README.md) has five lessons in which you write a container, a pipeline, a router, a template compiler and a query builder from an almost empty file. A checker gives you one step at a time and explains what is still wrong:
+
+```bash
+php bin/workshop 1
+```
+
 ## How a request flows
 
 ```text
@@ -151,6 +159,7 @@ Identifier and sort inputs are validated before SQL is generated. Write queries 
 composer lint
 composer test
 composer test:database
+composer test:workshop
 ```
 
 The database tests run the migrations, roll them back and send requests through the kernel. They use SQLite in memory by default. To run them on MySQL or MariaDB, name a disposable database; its tables are dropped:
