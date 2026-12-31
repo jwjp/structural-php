@@ -4,6 +4,7 @@ import { EditorState, Prec } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { basicSetup, EditorView } from 'codemirror';
+import { compareSpans } from './compare.js';
 import { runPhp, TooSlow, warmUp } from './php.js';
 import { pack, unpack } from './share.js';
 import { text as texts } from './text.js';
@@ -66,6 +67,68 @@ let database = null;
 let last = null;
 let view = 'inside';
 
+/** Lessons whose class takes the place of the framework's own. */
+let parts = [];
+try { parts = JSON.parse(storage.get('parts') ?? '[]'); } catch { /* damaged */ }
+const isFinished = ({ id, steps, part }) => part && Number(storage.get(`passed:${id}`)) === steps;
+const activeParts = () => lessons.filter((item) => isFinished(item) && parts.includes(item.id)).map(({ id }) => id);
+
+function setPart(id, on) {
+  parts = parts.filter((other) => other !== id);
+  if (on) parts.push(id);
+  storage.set('parts', parts.length === 0 ? null : JSON.stringify(parts));
+}
+
+function showParts() {
+  const finished = lessons.filter(isFinished);
+  const active = activeParts();
+  $('parts').replaceChildren(...(finished.length === 0
+    ? [text.noParts[0], element('a', { href: '#workshop', textContent: text.noParts[1] }), text.noParts[2]]
+    : [`${text.parts} `, ...finished.map(({ id }) => element('label', {}, element('input', {
+      type: 'checkbox',
+      checked: active.includes(id),
+      onchange: (event) => { setPart(id, event.target.checked); send(); },
+    }), text.partNames[id]))]));
+}
+
+/** Request => its latest run, and the latest one before that with different code. */
+const runs = new Map();
+
+function remember(request, code) {
+  const run = { ...last, code };
+  const { latest, before } = runs.get(request) ?? {};
+  const sorted = (value) => JSON.stringify(Object.entries(value).sort());
+  const isSame = latest && sorted(latest.code) === sorted(code);
+  const pair = { latest: run, before: isSame ? before : latest };
+  runs.set(request, pair);
+  last.before = pair.before;
+  last.code = code;
+}
+
+function changes() {
+  const { before } = last;
+  if (!before) return [element('p', { textContent: text.nothingToCompare })];
+  if (last.error || before.error) return [element('p', { textContent: text.compareFailed })];
+  const steps = compareSpans(before.spans, last.spans);
+  const [gone, added] = [steps.filter((step) => step.after === null).length, steps.filter((step) => step.before === null).length];
+  const names = [...new Set([...Object.keys(before.code), ...Object.keys(last.code)])].filter((name) => before.code[name] !== last.code[name]);
+  const time = (value) => element('td', { textContent: value === null ? '' : value.toFixed(2) });
+  return [
+    element('p', {}, element('strong', { textContent: gone + added === 0 ? text.sameSteps : text.differentSteps(gone, added) }), ' ',
+      last.status === before.status ? '' : `HTTP ${before.status} → ${last.status}. `,
+      last.body === before.body ? text.sameAnswer : text.differentAnswer),
+    element('p', {}, `${text.changedCode} `, element('code', { textContent: names.map((name) => text.partNames[name] ?? name).join(', ') })),
+    element('table', {}, element('thead', {}, element('tr', {}, ...text.compareColumns.map((name) => element('th', { textContent: name })))),
+      element('tbody', {}, ...steps.map(({ row, before: old, after }) => {
+        const mark = after === null ? 'gone' : old === null ? 'added' : '';
+        const label = element('td', {}, ...(mark ? [element('strong', { textContent: text[mark] }), ' '] : []), element('small', { textContent: row.type }), ' ', element('code', { textContent: row.label }));
+        label.style.paddingLeft = `${8 + Math.min(row.depth, 8) * 12}px`;
+        return element('tr', { className: mark }, label, time(old), time(after));
+      }))),
+    element('p', { className: 'keys', textContent: text.timesVary }),
+  ];
+}
+
 const showFile = createEditor($('app-editor'), text.editor, (content) => {
   const path = $('file').value;
   if (content === files[path]) delete changed[path];
@@ -98,6 +161,7 @@ function translateTrace(html) {
     if (text.trace[sentence]) node.textContent = ` ${count}${text.trace[sentence]} `;
     else if (text.trace[rest]) node.textContent = ` ${unit.replace(/^in /, `${text.trace.in} `)}${text.trace[rest]}`;
   };
+  for (const link of page.querySelectorAll('a[href*="/main/docs/"]')) link.href = link.href.replace('/main/docs/', `/main/docs/${language}/`);
   for (const parent of page.querySelectorAll('.legend li, .legend a, h1 + p')) {
     for (const node of parent.childNodes) if (node.nodeType === Node.TEXT_NODE) say(node);
   }
@@ -113,7 +177,13 @@ function frameHtml(html, extra = '') {
 function showResult() {
   $('show-inside').setAttribute('aria-selected', view === 'inside');
   $('show-response').setAttribute('aria-selected', view === 'response');
+  $('show-changes').setAttribute('aria-selected', view === 'changes');
+  $('result').hidden = view === 'changes';
+  $('changes').hidden = view !== 'changes';
   if (last === null) return;
+  const used = Object.keys(last.code ?? {}).filter((name) => text.partNames[name]).map((name) => text.partNames[name]);
+  $('answer').title = used.length ? text.withParts(used) : '';
+  $('changes').replaceChildren(...changes());
   const escape = (content) => element('i', { textContent: content }).innerHTML;
   const plain = (content) => `<!doctype html><html><head><link rel="stylesheet" href="/assets/css/app.css"></head><body><main class="page"><pre>${escape(content)}</pre></main></body></html>`;
   const wrap = 'pre { white-space: pre-wrap; overflow-wrap: anywhere; }';
@@ -123,7 +193,7 @@ function showResult() {
     $('result').srcdoc = frameHtml(plain(last.error), wrap);
     return;
   }
-  $('answer').textContent = `HTTP ${last.status}`;
+  $('answer').textContent = `HTTP ${last.status}${used.length ? ` · ${text.withParts(used)}` : ''}`;
   $('answer').className = last.status < 400 ? 'good' : 'bad';
   if (view === 'inside') {
     $('result').srcdoc = frameHtml(translateTrace(last.trace), 'nav { display: none; } .bar { width: 110px; } .page { padding-top: 16px; }');
@@ -154,12 +224,18 @@ async function send(method = $('method').value, path = $('path').value, body = $
   const current = generation;
   $('send').disabled = true;
   status(text.running);
+  let ran = {};
   try {
     const input = { method, path, body: ['GET', 'OPTIONS'].includes(method) ? '' : body, accept: 'text/html' };
     // JSON is easier to read for the API; pages and errors look like in a browser.
     if (/^\/(foo|bar)/.test(path)) input.accept = '*/*';
-    const jobFiles = { '/input.json': JSON.stringify(input) };
+    const jobFiles = {};
+    const used = { ...changed };
     for (const [name, content] of Object.entries(changed)) jobFiles[`/app/${name}`] = content;
+    input.parts = activeParts();
+    for (const id of input.parts) used[id] = jobFiles[`/app/workshop/my/${id}.php`] = code(id);
+    jobFiles['/input.json'] = JSON.stringify(input);
+    ran = used;
     if (database !== null) jobFiles[DATABASE] = database;
     const result = await runPhp({ code: '<?php require "/app/playground/request.php";', files: jobFiles, read: ['/output.json', DATABASE], database: true });
     if (current !== generation) return;
@@ -171,6 +247,7 @@ async function send(method = $('method').value, path = $('path').value, body = $
   } catch (error) {
     if (current === generation) last = { error: error instanceof TooSlow ? text.tooSlow : error.message };
   } finally {
+    if (current === generation) remember(`${method} ${path} ${body}`, ran);
     status(text.ready);
     $('send').disabled = false;
     if (sendAgain) {
@@ -211,12 +288,15 @@ $('reset').addEventListener('click', () => {
   changed = {};
   generation++;
   database = null;
+  parts = [];
+  storage.set('parts', null);
+  showParts();
   openFile($('file').value);
   markFiles();
   send('GET', '/', '');
 });
 $('request').addEventListener('submit', (event) => { event.preventDefault(); send(); });
-for (const name of ['inside', 'response']) {
+for (const name of ['inside', 'response', 'changes']) {
   $(`show-${name}`).addEventListener('click', () => { view = name; showResult(); });
 }
 openFile(Object.keys(changed)[0] ?? 'src/routes.php');
@@ -267,6 +347,14 @@ function feedback(result) {
       element('h2', { className: 'good', textContent: text.allPass(result.total) }),
       element('p', {}, before, element('a', { href: outside ? compare : `https://github.com/jwjp/structural-php/blob/main/${compare}`, target: '_blank', rel: 'noopener', textContent: outside ? compare.split('/').pop() : compare }), after),
     );
+    const { id, part } = lesson;
+    if (part) {
+      parts.push(element('p', {}, element('button', { type: 'button', textContent: text.plugIn(text.partNames[id]), onclick: () => {
+        setPart(id, true);
+        location.hash = 'xray';
+        send();
+      } })));
+    }
   }
   if (result.error !== null) parts.push(element('pre', { textContent: result.error }));
   if (result.output) parts.push(element('p', { textContent: text.printed }), element('pre', { textContent: result.output }));
@@ -336,7 +424,7 @@ async function share(value) {
   const hash = `#share=${packed}`;
   try {
     await navigator.clipboard.writeText(new URL(hash, location.href).href);
-    status(text.copied);
+    status(value.files && activeParts().length ? text.copiedWithoutParts : text.copied);
   } catch {
     history.replaceState(null, '', hash);
     status(text.copyFailed);
@@ -374,6 +462,7 @@ async function offerShared(packed) {
           generation++;
           database = null;
           last = null;
+          runs.clear();
           [$('method').value, $('path').value, $('body').value] = [value.method, value.path, value.body];
           openFile(Object.keys(theirs)[0] ?? 'src/routes.php');
           markFiles();
@@ -423,6 +512,7 @@ function route() {
   for (const [name, current] of [['xray', !workshop], ['workshop', workshop]]) {
     current ? $(`tab-${name}`).setAttribute('aria-current', 'page') : $(`tab-${name}`).removeAttribute('aria-current');
   }
+  if (!workshop) showParts();
   if (workshop) openLesson(id ?? lesson?.id ?? lessons[0].id);
   else if (last === null) send();
 }

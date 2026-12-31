@@ -36,6 +36,8 @@ const lessons = Object.keys(files).filter((path) => path.endsWith('/lesson.php')
   en: titles(files[path]),
   ko: titles(files[path.replace('lesson.php', 'ko.php')]),
   steps: files[path].match(/'check' => /g).length,
+  // Lessons with an adapter can take the place of a class of the framework.
+  part: files[path.replace('lesson.php', 'adapter.php')] !== undefined,
 }));
 await writeFile(join(dist, 'app.json'), JSON.stringify({ files, lessons }));
 

@@ -43,6 +43,7 @@
     <button id="send" disabled>{{send}}</button>
   </form>
   <p class="examples">{{try}} <span id="examples"></span></p>
+  <div id="parts" class="examples"></div>
   <div class="columns">
     <section aria-label="{{code}}">
       <div class="bar">
@@ -57,9 +58,11 @@
       <div class="bar" role="tablist">
         <button type="button" role="tab" id="show-inside" aria-controls="result" aria-selected="true">{{inside}}</button>
         <button type="button" role="tab" id="show-response" aria-controls="result" aria-selected="false">{{response}}</button>
+        <button type="button" role="tab" id="show-changes" aria-controls="changes" aria-selected="false">{{changes}}</button>
         <span id="answer"></span>
       </div>
       <iframe id="result" title="{{result}}" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+      <div id="changes" hidden></div>
     </section>
   </div>
 </main>

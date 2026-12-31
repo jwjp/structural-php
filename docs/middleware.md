@@ -1,6 +1,6 @@
 # Routing and the middleware pipeline
 
-Code: [`system/Routing/`](../system/Routing/), [`system/Middleware/`](../system/Middleware/), [`system/Kernel.php`](../system/Kernel.php) · Tests: [`tests/router.php`](../tests/router.php)
+[한국어](ko/middleware.md) · Code: [`system/Routing/`](../system/Routing/), [`system/Middleware/`](../system/Middleware/), [`system/Kernel.php`](../system/Kernel.php) · Tests: [`tests/router.php`](../tests/router.php)
 
 ## From fixed hooks to a pipeline
 

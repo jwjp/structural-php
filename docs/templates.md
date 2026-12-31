@@ -1,6 +1,6 @@
 # Template engine
 
-Code: [`system/View/`](../system/View/) · Tests: [`tests/view.php`](../tests/view.php) · Example: [`views/`](../views/)
+[한국어](ko/templates.md) · Code: [`system/View/`](../system/View/) · Tests: [`tests/view.php`](../tests/view.php) · Example: [`views/`](../views/)
 
 ## Why not plain PHP views
 

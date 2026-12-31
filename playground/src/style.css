@@ -59,3 +59,17 @@ summary { cursor: pointer; }
   input, select, .editor .cm-editor { font-size: 16px; }
   .bar button, .examples button { min-height: 40px; }
 }
+#parts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 0; white-space: pre-wrap; }
+#parts label { flex-direction: row; align-items: center; gap: 5px; color: var(--text); font-size: 13px; }
+#parts input { width: auto; margin: 0; }
+#changes { flex: 1; min-height: 420px; overflow: auto; font-size: 13px; }
+#changes p { margin: 0 0 8px; }
+#changes table { width: 100%; border-collapse: collapse; }
+#changes th, #changes td { padding: 3px 8px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
+#changes th:not(:first-child), #changes td:not(:first-child) { width: 60px; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: normal; }
+#changes code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+#changes small { color: var(--muted); }
+#changes .gone { background: light-dark(#fdecee, #3a1f25); }
+#changes .gone strong { color: var(--bad); }
+#changes .added { background: light-dark(#e8f5ec, #1b3324); }
+#changes .added strong { color: var(--good); }

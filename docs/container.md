@@ -1,6 +1,6 @@
 # Dependency injection container
 
-Code: [`system/Container.php`](../system/Container.php) · Tests: [`tests/container.php`](../tests/container.php)
+[한국어](ko/container.md) · Code: [`system/Container.php`](../system/Container.php) · Tests: [`tests/container.php`](../tests/container.php)
 
 ## The problem
 
