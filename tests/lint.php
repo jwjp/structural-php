@@ -2,7 +2,7 @@
 
 $root = dirname(__DIR__);
 $files = [];
-foreach (['system', 'src', 'public', 'tests', 'database', 'workshop'] as $directory) {
+foreach (['system', 'src', 'public', 'tests', 'database', 'workshop', 'playground/php'] as $directory) {
     $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
         "{$root}/{$directory}", FilesystemIterator::SKIP_DOTS
     ));

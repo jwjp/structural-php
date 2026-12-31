@@ -2,6 +2,8 @@
 
 Reading a container is one thing; writing one is how it sticks. Each lesson starts with an almost empty class and adds one requirement at a time. A checker tells you what the next step is and what is still wrong.
 
+You can do the lessons [in your browser](https://jiwon.io/structural-php/#workshop) or on your computer:
+
 ```bash
 php bin/workshop      # list the lessons and your progress
 php bin/workshop 1    # start or continue lesson 1

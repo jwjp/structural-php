@@ -1,0 +1,19 @@
+{
+  "name": "structural-php-playground",
+  "private": true,
+  "license": "Unlicense",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "node serve.mjs",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@codemirror/lang-php": "^6.0.2",
+    "@playwright/test": "^1.66.1",
+    "codemirror": "^6.0.2",
+    "esbuild": "^0.28.0",
+    "php-wasm": "0.2.0",
+    "php-wasm-sqlite": "0.2.0"
+  }
+}

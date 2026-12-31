@@ -18,7 +18,9 @@ class TraceStore {
             return null;
         }
         // Ids start with the time, so sorting by name is sorting by age.
-        $id = sprintf('%012x%s', (int) (microtime(true) * 1000), bin2hex(random_bytes(2)));
+        // Seconds and milliseconds are separate because their product does not fit into a 32-bit integer.
+        [$fraction, $seconds] = explode(' ', microtime());
+        $id = sprintf('%08x%04x%s', (int) $seconds, (int) ($fraction * 1000), bin2hex(random_bytes(2)));
         $json = json_encode(self::mask($trace), JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_UNESCAPED_UNICODE);
         if (@file_put_contents("{$this->directory}/{$id}.json", $json) === false) {
             return null;

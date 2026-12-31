@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>structural-php: look inside a PHP framework</title>
+  <meta name="description" content="Change a small PHP framework in your browser, send a request and see every step inside it. Or build its container, router and template engine yourself, step by step.">
+  <link rel="canonical" href="https://jiwon.io/structural-php/">
+  <meta property="og:title" content="structural-php: look inside a PHP framework">
+  <meta property="og:description" content="Change a small PHP framework in your browser and see every step of a request. Nothing to install.">
+  <meta property="og:url" content="https://jiwon.io/structural-php/">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+<header>
+  <h1>structural-php</h1>
+  <nav>
+    <a href="#xray" id="tab-xray">X-ray</a>
+    <a href="#workshop" id="tab-workshop">Workshop</a>
+    <a href="https://github.com/jwjp/structural-php" class="outside">GitHub</a>
+  </nav>
+  <p id="status" role="status">Loading PHP (about 4 MB)…</p>
+</header>
+
+<main id="xray" hidden>
+  <p class="intro">This is a complete PHP framework running in your browser. Send a request to see what happens inside, change its code, and send it again.</p>
+  <form id="request">
+    <label>Method <select id="method"><option>GET<option>POST<option>PUT<option>DELETE<option>OPTIONS</select></label>
+    <label class="grow">Path <input id="path" value="/" spellcheck="false" autocomplete="off"></label>
+    <label class="grow">Form fields <input id="body" placeholder="message=hello" spellcheck="false" autocomplete="off"></label>
+    <button id="send" disabled>Send</button>
+  </form>
+  <p class="examples">Try: <span id="examples"></span></p>
+  <div class="columns">
+    <section aria-label="Code">
+      <div class="bar">
+        <select id="file" aria-label="File"></select>
+        <button type="button" id="restore" class="quiet">Restore file</button>
+        <button type="button" id="reset" class="quiet">Reset all</button>
+      </div>
+      <div id="app-editor" class="editor"></div>
+    </section>
+    <section aria-label="Result">
+      <div class="bar" role="tablist">
+        <button type="button" role="tab" id="show-inside" aria-controls="result" aria-selected="true">Inside</button>
+        <button type="button" role="tab" id="show-response" aria-controls="result" aria-selected="false">Response</button>
+        <span id="answer"></span>
+      </div>
+      <iframe id="result" title="Result" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+    </section>
+  </div>
+</main>
+
+<main id="workshop" hidden>
+  <p class="intro">Build the parts of a framework yourself. Each lesson starts almost empty and adds one requirement at a time. Your code stays in this browser.</p>
+  <div class="columns">
+    <section aria-label="Your code">
+      <div class="bar">
+        <select id="lesson" aria-label="Lesson"></select>
+        <button type="button" id="check" disabled>Check</button>
+        <button type="button" id="restart" class="quiet">Start over</button>
+      </div>
+      <div id="lesson-editor" class="editor"></div>
+      <p class="keys">Ctrl+Enter (⌘+Enter) checks your code. Press Esc, then Tab, to leave the editor.</p>
+    </section>
+    <section aria-label="Next step" id="feedback" aria-live="polite"></section>
+  </div>
+</main>
+
+<footer>
+  <p>The code is in the public domain (<a href="https://github.com/jwjp/structural-php" class="outside">source</a>). PHP runs through <a href="https://github.com/seanmorris/php-wasm" class="outside">php-wasm</a> (<a href="./php/LICENSE.txt">Apache License 2.0</a>). Nothing you type leaves your browser.</p>
+</footer>
+</body>
+</html>
