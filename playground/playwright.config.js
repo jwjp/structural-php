@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests',
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 6,
+  workers: process.env.CI ? 2 : 4,
   retries: process.env.CI ? 1 : 0,
   timeout: 45_000,
   expect: { timeout: 20_000 },

@@ -1,76 +1,88 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>structural-php: look inside a PHP framework</title>
-  <meta name="description" content="Change a small PHP framework in your browser, send a request and see every step inside it. Or build its container, router and template engine yourself, step by step.">
-  <link rel="canonical" href="https://jiwon.io/structural-php/">
-  <meta property="og:title" content="structural-php: look inside a PHP framework">
-  <meta property="og:description" content="Change a small PHP framework in your browser and see every step of a request. Nothing to install.">
-  <meta property="og:url" content="https://jiwon.io/structural-php/">
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./main.js"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <link rel="canonical" href="{{url}}">
+  <link rel="alternate" hreflang="en" href="https://jiwon.io/structural-php/">
+  <link rel="alternate" hreflang="ko" href="https://jiwon.io/structural-php/ko/">
+  <link rel="alternate" hreflang="x-default" href="https://jiwon.io/structural-php/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{short}}">
+  <meta property="og:url" content="{{url}}">
+  <meta property="og:image" content="https://jiwon.io/structural-php/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="{{root}}favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{root}}style.css">
+  <script type="module" src="{{root}}main.js"></script>
 </head>
 <body>
 <header>
   <h1>structural-php</h1>
   <nav>
     <a href="#xray" id="tab-xray">X-ray</a>
-    <a href="#workshop" id="tab-workshop">Workshop</a>
+    <a href="#workshop" id="tab-workshop">{{workshop}}</a>
     <a href="https://github.com/jwjp/structural-php" class="outside">GitHub</a>
+    <a href="{{otherHref}}" id="language" lang="{{otherLang}}" hreflang="{{otherLang}}">{{other}}</a>
   </nav>
-  <p id="status" role="status">Loading PHP (about 4 MB)…</p>
+  <p id="status" role="status">{{loading}}</p>
 </header>
+<noscript><p>{{noscript}}</p></noscript>
+<aside id="shared" hidden></aside>
 
 <main id="xray" hidden>
-  <p class="intro">This is a complete PHP framework running in your browser. Send a request to see what happens inside, change its code, and send it again.</p>
+  <p class="intro">{{xrayIntro}}</p>
   <form id="request">
-    <label>Method <select id="method"><option>GET<option>POST<option>PUT<option>DELETE<option>OPTIONS</select></label>
-    <label class="grow">Path <input id="path" value="/" spellcheck="false" autocomplete="off"></label>
-    <label class="grow">Form fields <input id="body" placeholder="message=hello" spellcheck="false" autocomplete="off"></label>
-    <button id="send" disabled>Send</button>
+    <label>{{method}} <select id="method"><option>GET<option>POST<option>PUT<option>DELETE<option>OPTIONS</select></label>
+    <label class="grow">{{path}} <input id="path" value="/" spellcheck="false" autocomplete="off" autocapitalize="none"></label>
+    <label class="grow">{{fields}} <input id="body" placeholder="message=hello" spellcheck="false" autocomplete="off" autocapitalize="none"></label>
+    <button id="send" disabled>{{send}}</button>
   </form>
-  <p class="examples">Try: <span id="examples"></span></p>
+  <p class="examples">{{try}} <span id="examples"></span></p>
   <div class="columns">
-    <section aria-label="Code">
+    <section aria-label="{{code}}">
       <div class="bar">
-        <select id="file" aria-label="File"></select>
-        <button type="button" id="restore" class="quiet">Restore file</button>
-        <button type="button" id="reset" class="quiet">Reset all</button>
+        <select id="file" aria-label="{{file}}"></select>
+        <button type="button" id="restore" class="quiet">{{restore}}</button>
+        <button type="button" id="reset" class="quiet">{{reset}}</button>
+        <button type="button" id="share-xray" class="quiet">{{share}}</button>
       </div>
-      <div id="app-editor" class="editor"></div>
+      <div id="app-editor" class="editor" lang="en"></div>
     </section>
-    <section aria-label="Result">
+    <section aria-label="{{result}}">
       <div class="bar" role="tablist">
-        <button type="button" role="tab" id="show-inside" aria-controls="result" aria-selected="true">Inside</button>
-        <button type="button" role="tab" id="show-response" aria-controls="result" aria-selected="false">Response</button>
+        <button type="button" role="tab" id="show-inside" aria-controls="result" aria-selected="true">{{inside}}</button>
+        <button type="button" role="tab" id="show-response" aria-controls="result" aria-selected="false">{{response}}</button>
         <span id="answer"></span>
       </div>
-      <iframe id="result" title="Result" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+      <iframe id="result" title="{{result}}" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
     </section>
   </div>
 </main>
 
 <main id="workshop" hidden>
-  <p class="intro">Build the parts of a framework yourself. Each lesson starts almost empty and adds one requirement at a time. Your code stays in this browser.</p>
+  <p class="intro">{{workshopIntro}}</p>
   <div class="columns">
-    <section aria-label="Your code">
+    <section aria-label="{{yourCode}}">
       <div class="bar">
-        <select id="lesson" aria-label="Lesson"></select>
-        <button type="button" id="check" disabled>Check</button>
-        <button type="button" id="restart" class="quiet">Start over</button>
+        <select id="lesson" aria-label="{{lesson}}"></select>
+        <button type="button" id="check" disabled>{{check}}</button>
+        <button type="button" id="restart" class="quiet">{{restart}}</button>
+        <button type="button" id="share-workshop" class="quiet">{{share}}</button>
       </div>
-      <div id="lesson-editor" class="editor"></div>
-      <p class="keys">Ctrl+Enter (⌘+Enter) checks your code. Press Esc, then Tab, to leave the editor.</p>
+      <div id="lesson-editor" class="editor" lang="en"></div>
+      <p class="keys">{{keys}}</p>
     </section>
-    <section aria-label="Next step" id="feedback" aria-live="polite"></section>
+    <section aria-label="{{next}}" id="feedback" aria-live="polite"></section>
   </div>
 </main>
 
 <footer>
-  <p>The code is in the public domain (<a href="https://github.com/jwjp/structural-php" class="outside">source</a>). PHP runs through <a href="https://github.com/seanmorris/php-wasm" class="outside">php-wasm</a> (<a href="./php/LICENSE.txt">Apache License 2.0</a>). Nothing you type leaves your browser.</p>
+  <p>{{footer}}</p>
 </footer>
 </body>
 </html>

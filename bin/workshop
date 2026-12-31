@@ -6,11 +6,19 @@ declare(strict_types=1);
 // Build the parts of the framework yourself, one small step at a time. See workshop/README.md.
 
 $root = dirname(__DIR__) . '/workshop';
+$language = 'en';
+foreach ($argv as $index => $argument) {
+    if (preg_match('/^--lang=([a-z]{2})$/D', $argument, $match)) {
+        $language = $match[1];
+        unset($argv[$index]);
+    }
+}
+$argv = array_values($argv);
 $lessons = array_map(basename(...), glob("{$root}/*-*", GLOB_ONLYDIR) ?: []);
 
 /** @return array{passed: int, total: int, step: ?array, error: ?string, output: string} */
-function check(string $root, string $lesson, string $file): array {
-    $process = proc_open([PHP_BINARY, "{$root}/check.php", $lesson, $file], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+function check(string $root, string $lesson, string $file, string $language): array {
+    $process = proc_open([PHP_BINARY, "{$root}/check.php", $lesson, $file, $language], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
     $output = (string) stream_get_contents($pipes[1]);
     fclose($pipes[1]);
     proc_close($process);
@@ -27,7 +35,7 @@ if ($choice === null) {
     echo "Build the framework yourself. Your files are kept in workshop/my/.\n\n";
     foreach ($lessons as $lesson) {
         $file = "{$root}/my/{$lesson}.php";
-        $result = check($root, $lesson, is_file($file) ? $file : "{$root}/{$lesson}/start.php");
+        $result = check($root, $lesson, is_file($file) ? $file : "{$root}/{$lesson}/start.php", $language);
         printf("  %s  %-14s %d of %d steps\n", $result['error'] === null ? 'done' : '    ', $lesson, $result['passed'], $result['total']);
     }
     echo "\nStart or continue with: php bin/workshop 1\n";
@@ -49,7 +57,7 @@ if (!is_file($file)) {
     echo 'Created ' . relative($file) . ". Edit it, then run this command again.\n";
 }
 
-$result = check($root, $lesson, $file);
+$result = check($root, $lesson, $file, $language);
 if ($result['output'] !== '') {
     echo "\nYour code printed:\n{$result['output']}\n";
 }

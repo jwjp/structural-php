@@ -4,8 +4,12 @@ import { EditorState, Prec } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { basicSetup, EditorView } from 'codemirror';
-import { runPhp } from './php.js';
+import { runPhp, TooSlow, warmUp } from './php.js';
+import { pack, unpack } from './share.js';
+import { text as texts } from './text.js';
 
+const language = document.documentElement.lang;
+const text = texts[language];
 const $ = (id) => document.getElementById(id);
 const DATABASE = '/app/.runtime/database.sqlite';
 const EDITABLE = /^(src|views|system)\//;
@@ -37,32 +41,40 @@ function createEditor(parent, label, onChange, onRun) {
   ];
   const view = new EditorView({ parent });
   // A new state per document also gives every document its own undo history.
-  return (text) => view.setState(EditorState.create({ doc: text, extensions }));
+  return (content) => view.setState(EditorState.create({ doc: content, extensions }));
 }
 
-const { files, lessons } = await fetch('./app.json').then((response) => {
+const { files, lessons } = await fetch(new URL('./app.json', import.meta.url)).then((response) => {
   if (!response.ok) throw new Error(`app.json: ${response.status}`);
   return response.json();
 }).catch((error) => {
-  status(`The page could not be loaded: ${error.message}`, true);
+  status(text.failed(error.message), true);
   throw error;
 });
 
 /* X-ray ------------------------------------------------------------------ */
 
-const changed = {};
+/** Keeps only what the framework really has, because storage and links may contain anything. */
+function knownFiles(value) {
+  return Object.fromEntries(Object.entries(value ?? {}).filter(([path, content]) => EDITABLE.test(path)
+    && Object.hasOwn(files, path) && typeof content === 'string' && content !== files[path]));
+}
+
+let changed = {};
+try { changed = knownFiles(JSON.parse(storage.get('files') ?? '{}')); } catch { /* damaged */ }
 let database = null;
 let last = null;
 let view = 'inside';
 
-const showFile = createEditor($('app-editor'), 'Framework code', (text) => {
+const showFile = createEditor($('app-editor'), text.editor, (content) => {
   const path = $('file').value;
-  if (text === files[path]) delete changed[path];
-  else changed[path] = text;
+  if (content === files[path]) delete changed[path];
+  else changed[path] = content;
   markFiles();
 }, () => send());
 
 function markFiles() {
+  storage.set('files', Object.keys(changed).length === 0 ? null : JSON.stringify(changed));
   for (const option of $('file').options) {
     option.textContent = (changed[option.value] === undefined ? '' : '● ') + option.value;
   }
@@ -71,6 +83,25 @@ function markFiles() {
 function openFile(path) {
   $('file').value = path;
   showFile(changed[path] ?? files[path]);
+}
+
+/** The trace is a page of the framework, which speaks English only. */
+function translateTrace(html) {
+  if (Object.keys(text.trace).length === 0) return html;
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const say = (node) => {
+    const content = node.textContent.trim().replaceAll(/\s+/g, ' ');
+    // "3 × The container provides an object."
+    const [, count = '', sentence] = content.match(/^(\d+ × )?(.*?)\.?$/);
+    // "ms. Each row runs ..."
+    const [, unit = '', rest] = content.match(/^([\d.,]+ ms\. |in [\d.,]+ ms\. )?(.*)$/);
+    if (text.trace[sentence]) node.textContent = ` ${count}${text.trace[sentence]} `;
+    else if (text.trace[rest]) node.textContent = ` ${unit.replace(/^in /, `${text.trace.in} `)}${text.trace[rest]}`;
+  };
+  for (const parent of page.querySelectorAll('.legend li, .legend a, h1 + p')) {
+    for (const node of parent.childNodes) if (node.nodeType === Node.TEXT_NODE) say(node);
+  }
+  return `<!doctype html>${page.documentElement.outerHTML}`;
 }
 
 /** The pages link to the server's style sheets; inside a frame they need them inline. */
@@ -83,11 +114,11 @@ function showResult() {
   $('show-inside').setAttribute('aria-selected', view === 'inside');
   $('show-response').setAttribute('aria-selected', view === 'response');
   if (last === null) return;
-  const escape = (text) => element('i', { textContent: text }).innerHTML;
-  const plain = (text) => `<!doctype html><html><head><link rel="stylesheet" href="/assets/css/app.css"></head><body><main class="page"><pre>${escape(text)}</pre></main></body></html>`;
+  const escape = (content) => element('i', { textContent: content }).innerHTML;
+  const plain = (content) => `<!doctype html><html><head><link rel="stylesheet" href="/assets/css/app.css"></head><body><main class="page"><pre>${escape(content)}</pre></main></body></html>`;
   const wrap = 'pre { white-space: pre-wrap; overflow-wrap: anywhere; }';
   if (last.error) {
-    $('answer').textContent = 'The application did not start';
+    $('answer').textContent = text.notStarted;
     $('answer').className = 'bad';
     $('result').srcdoc = frameHtml(plain(last.error), wrap);
     return;
@@ -95,7 +126,7 @@ function showResult() {
   $('answer').textContent = `HTTP ${last.status}`;
   $('answer').className = last.status < 400 ? 'good' : 'bad';
   if (view === 'inside') {
-    $('result').srcdoc = frameHtml(last.trace, 'nav { display: none; } .bar { width: 110px; } .page { padding-top: 16px; }');
+    $('result').srcdoc = frameHtml(translateTrace(last.trace), 'nav { display: none; } .bar { width: 110px; } .page { padding-top: 16px; }');
   } else if (last.headers['Content-Type']?.startsWith('text/html')) {
     $('result').srcdoc = frameHtml(last.body);
   } else {
@@ -106,32 +137,46 @@ function showResult() {
   }
 }
 
+/** Another request was made while one was running. */
+let sendAgain = false;
+/** Changes when everything is replaced; answers from before no longer count. */
+let generation = 0;
+
 async function send(method = $('method').value, path = $('path').value, body = $('body').value) {
   if (!path.startsWith('/')) path = `/${path}`;
   $('method').value = method;
   $('path').value = path;
   $('body').value = body;
+  if ($('send').disabled) {
+    sendAgain = true;
+    return;
+  }
+  const current = generation;
   $('send').disabled = true;
-  status('Running…');
+  status(text.running);
   try {
     const input = { method, path, body: ['GET', 'OPTIONS'].includes(method) ? '' : body, accept: 'text/html' };
     // JSON is easier to read for the API; pages and errors look like in a browser.
     if (/^\/(foo|bar)/.test(path)) input.accept = '*/*';
     const jobFiles = { '/input.json': JSON.stringify(input) };
-    for (const [name, text] of Object.entries(changed)) jobFiles[`/app/${name}`] = text;
+    for (const [name, content] of Object.entries(changed)) jobFiles[`/app/${name}`] = content;
     if (database !== null) jobFiles[DATABASE] = database;
-    const result = await runPhp({ code: '<?php require "/app/playground/request.php";', files: jobFiles, read: ['/output.json', DATABASE] });
+    const result = await runPhp({ code: '<?php require "/app/playground/request.php";', files: jobFiles, read: ['/output.json', DATABASE], database: true });
+    if (current !== generation) return;
     const output = result.files['/output.json'];
     last = output === null
-      ? { error: `PHP stopped before it could answer.\n${(result.errors + result.output).trim()}` }
+      ? { error: `${text.noAnswer}\n${(result.errors + result.output).trim()}` }
       : JSON.parse(new TextDecoder().decode(output));
     if (output !== null) database = result.files[DATABASE] ?? database;
-    status('Ready');
   } catch (error) {
-    last = { error: error.message };
-    status('Ready');
+    if (current === generation) last = { error: error instanceof TooSlow ? text.tooSlow : error.message };
   } finally {
+    status(text.ready);
     $('send').disabled = false;
+    if (sendAgain) {
+      sendAgain = false;
+      send();
+    }
   }
   showResult();
 }
@@ -153,9 +198,9 @@ $('result').addEventListener('load', () => {
   });
 });
 
-for (const [group, pattern] of [['Application', /^src\//], ['Templates', /^views\//], ['Framework', /^system\//]]) {
-  const paths = Object.keys(files).filter((path) => EDITABLE.test(path) && pattern.test(path)).sort();
-  $('file').append(element('optgroup', { label: group }, ...paths.map((path) => element('option', { value: path, textContent: path }))));
+for (const [group, label] of Object.entries(text.groups)) {
+  const paths = Object.keys(files).filter((path) => path.startsWith(`${group}/`)).sort();
+  $('file').append(element('optgroup', { label }, ...paths.map((path) => element('option', { value: path, textContent: path }))));
 }
 for (const [method, path, body = ''] of EXAMPLES) {
   $('examples').append(element('button', { type: 'button', textContent: `${method} ${path}${body && ` ${body}`}`, onclick: () => send(method, path, body) }));
@@ -163,17 +208,19 @@ for (const [method, path, body = ''] of EXAMPLES) {
 $('file').addEventListener('change', () => openFile($('file').value));
 $('restore').addEventListener('click', () => { delete changed[$('file').value]; openFile($('file').value); markFiles(); });
 $('reset').addEventListener('click', () => {
-  for (const path of Object.keys(changed)) delete changed[path];
+  changed = {};
+  generation++;
   database = null;
   openFile($('file').value);
   markFiles();
   send('GET', '/', '');
 });
-$('request').addEventListener('submit', (event) => { event.preventDefault(); if (!$('send').disabled) send(); });
+$('request').addEventListener('submit', (event) => { event.preventDefault(); send(); });
 for (const name of ['inside', 'response']) {
   $(`show-${name}`).addEventListener('click', () => { view = name; showResult(); });
 }
-openFile('src/routes.php');
+openFile(Object.keys(changed)[0] ?? 'src/routes.php');
+markFiles();
 
 /* Workshop --------------------------------------------------------------- */
 
@@ -182,15 +229,15 @@ const start = (id) => files[`workshop/${id}/start.php`];
 const code = (id) => storage.get(`code:${id}`) ?? drafts[id] ?? start(id);
 const drafts = {};
 
-const showLesson = createEditor($('lesson-editor'), 'Your code', (text) => {
-  drafts[lesson.id] = text;
-  storage.set(`code:${lesson.id}`, text === start(lesson.id) ? null : text);
+const showLesson = createEditor($('lesson-editor'), $('lesson-editor').parentElement.ariaLabel, (content) => {
+  drafts[lesson.id] = content;
+  storage.set(`code:${lesson.id}`, content === start(lesson.id) ? null : content);
 }, () => check());
 
 function markLessons() {
   for (const option of $('lesson').options) {
-    const { id, title, steps } = lessons.find((item) => item.id === option.value);
-    option.textContent = `${title} (${storage.get(`passed:${id}`) ?? 0} of ${steps})`;
+    const { id, [language]: { title }, steps } = lessons.find((item) => item.id === option.value);
+    option.textContent = text.progress(title, storage.get(`passed:${id}`) ?? 0, steps);
   }
 }
 
@@ -198,62 +245,77 @@ function openLesson(id) {
   lesson = lessons.find((item) => item.id === id) ?? lessons[0];
   $('lesson').value = lesson.id;
   showLesson(code(lesson.id));
-  $('feedback').replaceChildren(element('h2', { textContent: lesson.title }), element('p', { textContent: lesson.goal }));
-  if (!$('check').disabled) check();
+  $('feedback').replaceChildren(element('h2', { textContent: lesson[language].title }), element('p', { textContent: lesson[language].goal }));
+  check();
 }
 
 function feedback(result) {
   const steps = Array.from({ length: result.total }, (_, index) => element('li', { className: index < result.passed ? 'done' : index === result.passed ? 'now' : '' }));
-  const parts = [element('ol', { className: 'steps', ariaLabel: `${result.passed} of ${result.total} steps done` }, ...steps)];
+  const parts = [element('ol', { className: 'steps', ariaLabel: text.stepsDone(result.passed, result.total) }, ...steps)];
   if (result.step) {
     parts.push(
-      element('h2', { textContent: `Step ${result.passed + 1} of ${result.total}: ${result.step.title}` }),
+      element('h2', { textContent: text.step(result.passed + 1, result.total, result.step.title) }),
       element('p', { textContent: result.step.task }),
-      element('details', {}, element('summary', { textContent: 'Hint' }), element('p', { textContent: result.step.hint })),
-      element('p', { className: 'bad', textContent: 'Not yet:' }),
+      element('details', {}, element('summary', { textContent: text.hint }), element('p', { textContent: result.step.hint })),
+      element('p', { className: 'bad', textContent: text.notYet }),
     );
   } else if (result.error === null) {
     const compare = files[`workshop/${lesson.id}/lesson.php`].match(/'compare' => '([^']+)'/)[1];
+    const outside = compare.startsWith('https://');
+    const [before, after] = outside ? text.compareOutside : text.compare;
     parts.push(
-      element('h2', { className: 'good', textContent: `All ${result.total} steps pass` }),
-      element('p', {}, 'Compare your version with ', element('a', { href: `https://github.com/jwjp/structural-php/blob/main/${compare}`, target: '_blank', rel: 'noopener', textContent: compare }), ', which the framework really uses.'),
+      element('h2', { className: 'good', textContent: text.allPass(result.total) }),
+      element('p', {}, before, element('a', { href: outside ? compare : `https://github.com/jwjp/structural-php/blob/main/${compare}`, target: '_blank', rel: 'noopener', textContent: outside ? compare.split('/').pop() : compare }), after),
     );
   }
   if (result.error !== null) parts.push(element('pre', { textContent: result.error }));
-  if (result.output) parts.push(element('p', { textContent: 'Your code printed:' }), element('pre', { textContent: result.output }));
-  parts.push(element('details', {}, element('summary', { textContent: 'Show a solution' }), element('pre', { textContent: files[`workshop/${lesson.id}/solution.php`] })));
+  if (result.output) parts.push(element('p', { textContent: text.printed }), element('pre', { textContent: result.output }));
+  parts.push(element('details', {}, element('summary', { textContent: text.solution }), element('pre', { textContent: files[`workshop/${lesson.id}/solution.php`] })));
   $('feedback').replaceChildren(...parts);
 }
 
+/** The code changed or another lesson was opened while a check was running. */
+let checkAgain = false;
+
 async function check() {
-  if ($('check').disabled) return;
+  if ($('check').disabled) {
+    checkAgain = true;
+    return;
+  }
   const { id, steps } = lesson;
   $('check').disabled = true;
-  status('Checking…');
+  status(text.checking);
   let result;
   try {
     const run = await runPhp({
-      code: `<?php $argv = ['', '${id}', '/app/solution.php']; require '/app/workshop/check.php';`,
+      code: `<?php $argv = ['', '${id}', '/app/solution.php', '${language}']; require '/app/workshop/check.php';`,
       files: { '/app/solution.php': code(id) },
     }, 10_000);
     const reason = /out of memory|memory size/i.test(run.errors + run.output)
-      ? 'PHP ran out of memory. Does a method call itself without end?'
-      : 'PHP stopped before the check was finished. Is there an exit in your code?';
+      ? text.noMemory
+      : text.stopped;
     try { result = JSON.parse(run.output); } catch { result = { passed: 0, total: steps, step: null, error: reason, output: '' }; }
   } catch (error) {
-    result = { passed: 0, total: steps, step: null, error: error.message, output: '' };
+    result = { passed: 0, total: steps, step: null, error: error instanceof TooSlow ? text.tooSlow : error.message, output: '' };
   }
   $('check').disabled = false;
-  status('Ready');
+  status(text.ready);
   storage.set(`passed:${id}`, String(result.passed));
   markLessons();
   if (lesson.id === id) feedback(result);
-  else check();
+  if (checkAgain) {
+    checkAgain = false;
+    check();
+  }
 }
 
 $('lesson').append(...lessons.map(({ id }) => element('option', { value: id })));
 $('lesson').addEventListener('change', () => { location.hash = `workshop/${$('lesson').value}`; });
-$('check').addEventListener('click', () => check());
+$('check').addEventListener('click', async () => {
+  await check();
+  // On a phone, the answer is below the editor.
+  $('feedback').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
 $('restart').addEventListener('click', () => {
   // Undo still brings the old code back.
   storage.set(`code:${lesson.id}`, null);
@@ -263,9 +325,97 @@ $('restart').addEventListener('click', () => {
 });
 markLessons();
 
+/* Sharing ---------------------------------------------------------------- */
+
+async function share(value) {
+  const packed = await pack(value);
+  if (packed === null) {
+    status(text.tooLong, true);
+    return;
+  }
+  const hash = `#share=${packed}`;
+  try {
+    await navigator.clipboard.writeText(new URL(hash, location.href).href);
+    status(text.copied);
+  } catch {
+    history.replaceState(null, '', hash);
+    status(text.copyFailed);
+  }
+}
+
+$('share-xray').addEventListener('click', () => share({ files: changed, method: $('method').value, path: $('path').value, body: $('body').value }));
+$('share-workshop').addEventListener('click', () => share({ lesson: lesson.id, code: code(lesson.id) }));
+
+/** Reads a link and asks first: it is somebody else's code, and it would replace the reader's own. */
+async function offerShared(packed) {
+  let value;
+  let shared;
+  try {
+    value = await unpack(packed);
+    const item = lessons.find(({ id }) => id === value.lesson);
+    if (item && typeof value.code === 'string') {
+      shared = {
+        tab: `workshop/${item.id}`,
+        what: text.sharedWorkshop(item[language].title),
+        replaces: code(item.id) !== start(item.id) && code(item.id) !== value.code,
+        load() {
+          storage.set(`code:${item.id}`, value.code);
+          drafts[item.id] = value.code;
+        },
+      };
+    } else if ([...$('method').options].some((option) => option.value === value.method) && [value.path, value.body].every((part) => typeof part === 'string')) {
+      const theirs = knownFiles(value.files);
+      shared = {
+        tab: 'xray',
+        what: text.sharedXray(`${value.method} ${value.path}`, Object.keys(theirs)),
+        replaces: Object.keys(changed).length > 0 && JSON.stringify(changed) !== JSON.stringify(theirs),
+        load() {
+          changed = theirs;
+          generation++;
+          database = null;
+          last = null;
+          [$('method').value, $('path').value, $('body').value] = [value.method, value.path, value.body];
+          openFile(Object.keys(theirs)[0] ?? 'src/routes.php');
+          markFiles();
+        },
+      };
+    }
+  } catch { /* damaged */ }
+
+  // The code does not stay in the address, so reloading does not ask again.
+  const close = (tab) => {
+    $('shared').hidden = true;
+    history.replaceState(null, '', `#${tab}`);
+    route();
+  };
+  if (shared === undefined) {
+    close('xray');
+    status(text.badLink, true);
+    return;
+  }
+  $('shared').replaceChildren(
+    element('h2', { textContent: text.sharedTitle }),
+    element('p', { textContent: shared.what }),
+    element('p', { textContent: text.sharedSafety }),
+    ...(shared.replaces ? [element('p', { className: 'bad', textContent: text.sharedReplaces })] : []),
+    element('button', { type: 'button', textContent: text.open, onclick: () => { shared.load(); close(shared.tab); } }),
+    ' ',
+    element('button', { type: 'button', className: 'quiet', textContent: text.dismiss, onclick: () => close(shared.tab) }),
+  );
+  $('shared').hidden = false;
+  status(text.ready);
+  warmUp();
+}
+
 /* Tabs ------------------------------------------------------------------- */
 
 function route() {
+  if (location.hash.startsWith('#share=')) {
+    $('xray').hidden = $('workshop').hidden = true;
+    offerShared(location.hash.slice('#share='.length));
+    return;
+  }
+  $('shared').hidden = true;
   const [tab, id] = location.hash.slice(1).split('/');
   const workshop = tab === 'workshop';
   $('xray').hidden = workshop;
@@ -274,9 +424,11 @@ function route() {
     current ? $(`tab-${name}`).setAttribute('aria-current', 'page') : $(`tab-${name}`).removeAttribute('aria-current');
   }
   if (workshop) openLesson(id ?? lesson?.id ?? lessons[0].id);
-  else if (last === null && !$('send').disabled) send();
+  else if (last === null) send();
 }
 
+// The other language opens at the same place.
+$('language').addEventListener('click', () => { $('language').hash = location.hash; });
 for (const link of document.querySelectorAll('a.outside')) Object.assign(link, { target: '_blank', rel: 'noopener' });
 $('check').disabled = $('send').disabled = false;
 addEventListener('hashchange', route);

@@ -30,6 +30,8 @@ button.quiet, [role=tab] { border-color: var(--line); background: transparent; c
 .bar select { flex: 1; min-width: 0; }
 #answer { margin-left: auto; font-size: 13px; }
 .editor { flex: 1 1 0; min-height: 420px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #20242a; color-scheme: light; }
+/* Without a font name, a Korean page gets a font that shows \ as a won sign. */
+.editor .cm-editor .cm-scroller { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
 .editor .cm-editor { height: 100%; font-size: 13px; }
 iframe { flex: 1; width: 100%; min-height: 420px; border: 1px solid var(--line); border-radius: 6px; background: light-dark(#fafbfc, #16191d); }
 .keys, footer { color: var(--muted); font-size: 12px; }
@@ -43,4 +45,17 @@ pre { margin: 8px 0; padding: 10px 12px; overflow: auto; border-radius: 6px; bac
 .bad { color: var(--bad); }
 .good { color: var(--good); }
 summary { cursor: pointer; }
-@media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+#shared { max-width: 640px; margin: 24px 0; padding: 16px 20px; border: 1px solid var(--accent); border-radius: 8px; background: var(--soft); }
+#shared h2 { margin: 0 0 6px; font-size: 18px; }
+#shared p { margin: 6px 0 12px; overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  body { padding: 0 14px; }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .editor { flex: none; height: 45vh; min-height: 260px; }
+  .bar select { flex-basis: 100%; }
+}
+/* iOS zooms in when a field with smaller text gets the focus. */
+@media (pointer: coarse) {
+  input, select, .editor .cm-editor { font-size: 16px; }
+  .bar button, .examples button { min-height: 40px; }
+}
