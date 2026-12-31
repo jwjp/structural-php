@@ -53,7 +53,7 @@ Order matters. `SecurityHeaders` is listed before `HandleErrors`, so an exceptio
 ## Routes
 
 ```php
-$routes->get('/foo/{fooId}', [SampleController::class, 'readFooById'])->name('foo.show');
+$routes->get('/foo/{fooId:\d+}', [SampleController::class, 'foo'])->name('foo.show');
 
 $routes->group('/api', function (Routes $routes): void {
     $routes->get('/items/{id}', [ItemController::class, 'show'])->name('items.show');  // GET /api/items/{id}, name api.items.show

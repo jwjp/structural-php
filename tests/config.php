@@ -34,4 +34,25 @@ return [
         $database = new class($pdo) extends Database {};
         testTrue($database->queryBuilder() instanceof QueryBuilder);
     },
+    'connects to SQLite by default and checks the driver' => static function (): void {
+        $names = ['DB_DRIVER', 'DB_PATH', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD'];
+        $saved = array_combine($names, array_map('getenv', $names));
+        array_map('putenv', $names);
+        try {
+            testThrows(fn () => Database::connect(['DRIVER' => 'oracle']), RuntimeException::class);
+            testThrows(fn () => Database::connect(['HOST' => 'localhost']), RuntimeException::class,
+                fn ($e) => testTrue(str_contains($e->getMessage(), 'DBNAME'), 'MySQL settings mean MySQL.'));
+            if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+                return;
+            }
+            putenv('DB_PATH=:memory:');
+            $pdo = Database::connect([]);
+            testSame('sqlite', $pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+            testSame(1, (int) $pdo->query('PRAGMA foreign_keys')->fetchColumn());
+        } finally {
+            foreach ($saved as $name => $value) {
+                putenv($value === false ? $name : "{$name}={$value}");
+            }
+        }
+    },
 ];

@@ -17,6 +17,8 @@ class QueryBuilder {
     private array $orderBy = [];
     private ?int $limit = null;
     private ?int $offset = null;
+
+    /** @var array<string, string> Column => placeholder. */
     private array $set = [];
     private array $params = [];
     private int $bindIndex = 0;
@@ -213,10 +215,9 @@ class QueryBuilder {
 
         return match ($this->queryType) {
             'select' => $this->selectQuery(),
-            'insert' => 'INSERT INTO ' . $this->table . ' SET ' . implode(', ', $this->set),
-            'upsert' => 'INSERT INTO ' . $this->table . ' SET ' . implode(', ', $this->set)
-                . ' ON DUPLICATE KEY UPDATE ' . implode(', ', $this->duplicateSet()),
-            'update' => $this->writeQuery('UPDATE ' . $this->table . ' SET ' . implode(', ', $this->set)),
+            'insert' => $this->insertQuery(),
+            'upsert' => $this->insertQuery() . $this->onDuplicate(),
+            'update' => $this->writeQuery('UPDATE ' . $this->table . ' SET ' . $this->assignments($this->set)),
             'delete' => $this->writeQuery('DELETE FROM ' . $this->table),
             default => throw new InvalidArgumentException('Unsupported query type.'),
         };
@@ -346,18 +347,35 @@ class QueryBuilder {
             throw new InvalidArgumentException('Set values are required.');
         }
 
-        $parts = [];
+        $placeholders = [];
         foreach ($set as $column => $value) {
-            $parts[] = $this->identifier((string) $column) . ' = ' . $this->bind($this->normalizeValue($value));
+            $placeholders[$this->identifier((string) $column)] = $this->bind($this->normalizeValue($value));
         }
-        return $parts;
+        return $placeholders;
     }
 
-    private function duplicateSet(): array {
-        return array_map(static function (string $set): string {
-            $column = trim(strtok($set, '='));
-            return $column . ' = VALUES(' . $column . ')';
-        }, $this->set);
+    private function insertQuery(): string {
+        return 'INSERT INTO ' . $this->table . ' (' . implode(', ', array_keys($this->set)) . ')'
+            . ' VALUES (' . implode(', ', $this->set) . ')';
+    }
+
+    /** @param array<string, string> $set Column => expression */
+    private function assignments(array $set): string {
+        return implode(', ', array_map(
+            static fn (string $column, string $value): string => "{$column} = {$value}",
+            array_keys($set),
+            $set
+        ));
+    }
+
+    /** The part of an upsert that each database spells differently. */
+    private function onDuplicate(): string {
+        $sqlite = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        $values = [];
+        foreach (array_keys($this->set) as $column) {
+            $values[$column] = $sqlite ? "excluded.{$column}" : "VALUES({$column})";
+        }
+        return ($sqlite ? ' ON CONFLICT DO UPDATE SET ' : ' ON DUPLICATE KEY UPDATE ') . $this->assignments($values);
     }
 
     private function normalizeValue(mixed $value): mixed {

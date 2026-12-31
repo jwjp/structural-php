@@ -26,9 +26,11 @@ class HttpException extends RuntimeException {
     public static function defaultMessage(int $status): string {
         return match ($status) {
             400 => 'Bad Request',
+            403 => 'Forbidden',
             404 => 'Not Found',
             405 => 'Method Not Allowed',
             415 => 'Unsupported Media Type',
+            422 => 'Unprocessable Content',
             503 => 'Service Unavailable',
             default => $status >= 500 ? 'Internal Server Error' : 'HTTP Error',
         };

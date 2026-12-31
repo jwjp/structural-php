@@ -2,6 +2,7 @@ name: Tests
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -14,20 +15,21 @@ jobs:
       fail-fast: false
       matrix:
         php-version: ['8.2', '8.3', '8.4', '8.5']
+        database: ['mysql:8.0']
+        include:
+          - php-version: '8.4'
+            database: 'mysql:8.4'
+          - php-version: '8.4'
+            database: 'mariadb:11.4'
 
     services:
-      mysql:
-        image: mysql:8.0
+      database:
+        image: ${{ matrix.database }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: structural_php_test
         ports:
           - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
 
     steps:
       - name: Checkout
@@ -39,7 +41,7 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: ${{ matrix.php-version }}
-          extensions: pdo, pdo_mysql, ctype
+          extensions: pdo, pdo_mysql, pdo_sqlite, ctype
           coverage: none
 
       - name: Install dependencies
@@ -51,9 +53,21 @@ jobs:
       - name: Test
         run: composer test
 
-      - name: MySQL integration tests
+      - name: Database tests on SQLite
+        run: composer test:database
+
+      # The MySQL and MariaDB images have different health commands, so connect from here instead.
+      - name: Wait for the database server
+        run: |
+          for attempt in $(seq 60); do
+            php -r 'new PDO("mysql:host=127.0.0.1;dbname=structural_php_test", "root", "root");' 2>/dev/null && exit 0
+            sleep 1
+          done
+          echo "The database server did not start." && exit 1
+
+      - name: Database tests on ${{ matrix.database }}
         env:
           TEST_MYSQL_DSN: mysql:host=127.0.0.1;port=3306;dbname=structural_php_test;charset=utf8mb4
           TEST_MYSQL_USER: root
           TEST_MYSQL_PASSWORD: root
-        run: composer test:mysql
+        run: composer test:database

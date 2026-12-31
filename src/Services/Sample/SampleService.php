@@ -5,90 +5,86 @@ namespace App\Services\Sample;
 use App\Models\Sample\SampleModel;
 use App\system\HttpException;
 
+/**
+ * The rules of the sample: validates input and decides what a missing row means.
+ * Input arrives as mixed because it comes straight from the request.
+ */
 class SampleService {
-    public function __construct(private readonly SampleModel $sampleModel) {
+    public function __construct(private readonly SampleModel $model) {
     }
 
-    public function createFoo(mixed $message): false|int {
-        $message = $this->text($message, 'message');
-        return $this->sampleModel->createFoo($message);
+    public function foos(mixed $page): array {
+        return $this->model->foos($this->positive($page, 'page'));
     }
 
-    public function readFooById(mixed $id): false|array {
-        $id = $this->positiveId($id, 'fooId');
-        return $this->sampleModel->readFooById($id);
+    public function foo(mixed $id): array {
+        $id = $this->positive($id, 'fooId');
+        return $this->model->foo($id) ?? throw new HttpException(404, "foo {$id} does not exist.");
     }
 
-    public function readFooAll(): false|array {
-        return $this->sampleModel->readFooAll();
+    public function createFoo(mixed $message): array {
+        return $this->foo($this->model->createFoo($this->text($message, 'message')));
     }
 
-    public function updateFooById(mixed $message, mixed $id): false|int {
-        $id = $this->positiveId($id, 'fooId');
-        $message = $this->text($message, 'message');
-        return $this->sampleModel->updateFooById($message, $id);
+    public function updateFoo(mixed $id, mixed $message): array {
+        // Look first: MySQL reports 0 affected rows both for a missing row and for an unchanged one.
+        $foo = $this->foo($id);
+        $this->model->updateFoo((int) $foo['id'], $this->text($message, 'message'));
+        return $this->foo($id);
     }
 
-    public function deleteFooById(mixed $id): false|int {
-        $id = $this->positiveId($id, 'fooId');
-        return $this->sampleModel->deleteFooById($id);
-    }
-
-    public function createBarWithFooId(mixed $comment, mixed $fooId): false|int {
-        $fooId = $this->positiveId($fooId, 'fooId');
-        $comment = $this->text($comment, 'comment');
-        return $this->sampleModel->createBarWithFooId($comment, $fooId);
-    }
-
-    public function readBarById(mixed $id): false|array {
-        $id = $this->positiveId($id, 'barId');
-        return $this->sampleModel->readBarById($id);
-    }
-
-    public function readBarAll(): false|array {
-        return $this->sampleModel->readBarAll();
-    }
-
-    public function updateBarById(mixed $comment, mixed $id): false|int {
-        $id = $this->positiveId($id, 'barId');
-        $comment = $this->text($comment, 'comment');
-        return $this->sampleModel->updateBarById($comment, $id);
-    }
-
-    public function deleteBarById(mixed $id): false|int {
-        $id = $this->positiveId($id, 'barId');
-        return $this->sampleModel->deleteBarById($id);
-    }
-
-    public function readFooBarByFooIdWithQB(mixed $fooId): false|array {
-        $fooId = $this->positiveId($fooId, 'fooId');
-        return $this->sampleModel->readFooBarByFooIdWithQB($fooId);
-    }
-
-    public function createFooWithQB(mixed $message): false|array|int|string {
-        $message = $this->text($message, 'message');
-        return $this->sampleModel->createFooWithQB($message);
-    }
-
-    public function createFooBarWithQB(mixed $fooMessage, mixed $barComment): bool {
-        $fooMessage = $this->text($fooMessage, 'fooMessage');
-        $barComment = $this->text($barComment, 'barComment');
-        return $this->sampleModel->createFooBarWithQB($fooMessage, $barComment);
-    }
-
-    public function deleteFooByIdWithQB(mixed $fooId): false|array|int|string {
-        $fooId = $this->positiveId($fooId, 'fooId');
-        return $this->sampleModel->deleteFooByIdWithQB($fooId);
-    }
-
-    private function positiveId(mixed $value, string $field): int {
-        if ((!is_int($value) && !is_string($value))
-            || !preg_match('/^[1-9][0-9]*$/D', (string) $value)
-            || filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
-            throw new HttpException(400, "$field must be a positive integer.");
+    public function deleteFoo(mixed $id): void {
+        $id = $this->positive($id, 'fooId');
+        if (!$this->model->deleteFoo($id)) {
+            throw new HttpException(404, "foo {$id} does not exist.");
         }
+    }
 
-        return (int) $value;
+    public function bars(mixed $page): array {
+        return $this->model->bars($this->positive($page, 'page'));
+    }
+
+    public function barsOf(mixed $fooId): array {
+        return $this->model->barsOf((int) $this->foo($fooId)['id']);
+    }
+
+    public function bar(mixed $id): array {
+        $id = $this->positive($id, 'barId');
+        return $this->model->bar($id) ?? throw new HttpException(404, "bar {$id} does not exist.");
+    }
+
+    public function createBar(mixed $fooId, mixed $comment): array {
+        $fooId = $this->positive($fooId, 'fooId');
+        $comment = $this->text($comment, 'comment');
+        if ($this->model->foo($fooId) === null) {
+            // The URL is fine; the body refers to something that is not there.
+            throw new HttpException(422, "foo {$fooId} does not exist.");
+        }
+        return $this->bar($this->model->createBar($fooId, $comment));
+    }
+
+    public function updateBar(mixed $id, mixed $comment): array {
+        $bar = $this->bar($id);
+        $this->model->updateBar((int) $bar['id'], $this->text($comment, 'comment'));
+        return $this->bar($id);
+    }
+
+    public function deleteBar(mixed $id): void {
+        $id = $this->positive($id, 'barId');
+        if (!$this->model->deleteBar($id)) {
+            throw new HttpException(404, "bar {$id} does not exist.");
+        }
+    }
+
+    /** @return array{fooId: int, barId: int} */
+    public function createFooWithBar(mixed $fooMessage, mixed $barComment): array {
+        return $this->model->createFooWithBar($this->text($fooMessage, 'fooMessage'), $this->text($barComment, 'barComment'));
+    }
+
+    private function positive(mixed $value, string $field): int {
+        $number = is_int($value) || (is_string($value) && preg_match('/^[1-9][0-9]*$/D', $value))
+            ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        return $number !== false ? $number : throw new HttpException(400, "$field must be a positive integer.");
     }
 
     private function text(mixed $value, string $field): string {
