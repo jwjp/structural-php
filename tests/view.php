@@ -95,6 +95,10 @@ return [
         testSame(' (none) ', viewWith(['a' => '@if(false)x @else (none) @endif'])->renderToString('a'));
         testSame('}} @if(1) {!! $x !!}', viewWith(['a' => "{{ '}}' }} @@if(1) @{!! \$x !!}"])->renderToString('a'));
     },
+    'closing directives may directly follow text' => static function (): void {
+        testSame('yes', viewWith(['a' => '@if(true)yes@endif'])->renderToString('a'));
+        testSame('me@else.example x@@endif', viewWith(['a' => 'me@else.example x@@@endif'])->renderToString('a'));
+    },
     'line breaks after output tags are kept' => static function (): void {
         testSame("a\nb\nc", viewWith(['a' => "{{ 'a' }}\n{!! 'b' !!}\nc"])->renderToString('a'));
     },

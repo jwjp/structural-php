@@ -8,7 +8,12 @@
 | Routing and middleware pipeline | `system/Routing/`, `system/Middleware/`, `system/Kernel.php` | [docs/middleware.md](docs/middleware.md) |
 | Template engine | `system/View/` | [docs/templates.md](docs/templates.md) |
 | Migrations and schema builder | `system/Database/`, `bin/migrate` | [docs/migrations.md](docs/migrations.md) |
+| Request X-ray and error pages | `system/Debug/` | [docs/xray.md](docs/xray.md) |
 | Query builder | `system/QueryBuilder.php` | [Query Builder](#query-builder) below |
+
+Every request can be opened afterwards to see what happened inside it, from the outermost middleware down to the SQL:
+
+![The X-ray of one request](docs/images/xray.png)
 
 There are no runtime dependencies. Composer is used only for PSR-4 autoloading; everything else is plain PHP and PDO.
 
@@ -23,11 +28,18 @@ composer install
 composer start
 ```
 
-This creates a SQLite database in `.runtime/`, runs the migrations and serves `http://127.0.0.1:8000/`. There is nothing to configure.
+This creates a SQLite database in `.runtime/`, runs the migrations and serves `http://127.0.0.1:8000/`. There is nothing to configure. Open the page, send the form, then look inside both requests at `http://127.0.0.1:8000/_trace`.
 
 ```bash
 curl -i -X POST http://127.0.0.1:8000/foo -d message=hello
 curl http://127.0.0.1:8000/foo
+```
+
+The same view works in a terminal, without a server:
+
+```bash
+php bin/console trace GET /foo
+php bin/console routes
 ```
 
 On Windows, enable the driver by removing the `;` in front of `extension=pdo_sqlite` in `php.ini`.
@@ -82,7 +94,7 @@ class SampleController {
 }
 ```
 
-An action returns a `Response`, or any other value, which is encoded as JSON. `HttpException` messages are shown to clients; any other exception is logged and becomes a generic 500.
+An action returns a `Response`, or any other value, which is encoded as JSON. `HttpException` messages are shown to clients; any other exception is logged and becomes a generic 500. Browsers get errors as a small page, other clients as JSON.
 
 ## Configuration
 
@@ -91,6 +103,7 @@ An action returns a `Response`, or any other value, which is encoded as JSON. `H
 | `[DATABASE]` `DRIVER` | `mysql` or `sqlite`. When missing: MySQL if any of the settings below is present, otherwise SQLite. |
 | `[DATABASE]` `HOST`, `PORT`, `DBNAME`, `USERNAME`, `PASSWORD` | MySQL connection. |
 | `[DATABASE]` `PATH` | SQLite file, `.runtime/database.sqlite` by default. |
+| `[APP]` `DEBUG` | `"true"` records requests at `/_trace` and explains errors. `APP_DEBUG` overrides it. The default is on for `composer serve` and off everywhere else. Never use it in production. |
 | `[APP]` `READ_ONLY` | `"true"` makes write routes answer `503`. It is an example of route middleware. |
 
 The environment variables `DB_DRIVER`, `DB_PATH`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` override the file. Times are stored in UTC on both databases.

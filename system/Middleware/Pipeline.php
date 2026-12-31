@@ -21,7 +21,7 @@ use LogicException;
  * signature as Middleware::process().
  */
 class Pipeline {
-    public function __construct(private readonly Container $container) {
+    public function __construct(protected readonly Container $container) {
     }
 
     /**
@@ -31,21 +31,24 @@ class Pipeline {
     public function process(Request $request, array $middleware, Closure $handler): Response {
         $next = $handler;
         foreach (array_reverse($middleware) as $entry) {
-            $next = function (Request $request) use ($entry, $next): Response {
-                $layer = is_string($entry) ? $this->container->get($entry) : $entry;
-                if ($layer instanceof Middleware) {
-                    $response = $layer->process($request, $next);
-                } elseif ($layer instanceof Closure) {
-                    $response = $layer($request, $next);
-                } else {
-                    throw new LogicException('Middleware must implement ' . Middleware::class . ' or be a closure.');
-                }
-                if (!$response instanceof Response) {
-                    throw new LogicException('Middleware must return a ' . Response::class . '.');
-                }
-                return $response;
-            };
+            $next = fn (Request $request): Response => $this->enter($entry, $request, $next);
         }
         return $next($request);
+    }
+
+    /** Runs one layer. $next is everything inside it. */
+    protected function enter(string|Middleware|Closure $entry, Request $request, Closure $next): Response {
+        $layer = is_string($entry) ? $this->container->get($entry) : $entry;
+        if ($layer instanceof Middleware) {
+            $response = $layer->process($request, $next);
+        } elseif ($layer instanceof Closure) {
+            $response = $layer($request, $next);
+        } else {
+            throw new LogicException('Middleware must implement ' . Middleware::class . ' or be a closure.');
+        }
+        if (!$response instanceof Response) {
+            throw new LogicException('Middleware must return a ' . Response::class . '.');
+        }
+        return $response;
     }
 }

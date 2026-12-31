@@ -36,7 +36,7 @@ try {
     $request = Request::fromGlobals();
 } catch (HttpException $exception) {
     // A malformed body is rejected before routing.
-    HandleErrors::render($exception)->send();
+    HandleErrors::render($exception)->send(($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD');
     return;
 }
 

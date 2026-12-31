@@ -1,0 +1,65 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\system\Debug\TracingKernel;
+use App\system\Request;
+
+require_once dirname(__DIR__) . '/vendor/autoload.php';
+
+const USAGE = <<<'TEXT'
+    Usage: php bin/console <command>
+
+      routes                                 List the route table
+      trace <method> <path> [name=value...]  Run a request without a server and show what happened inside
+
+    Examples:
+      php bin/console trace GET /
+      php bin/console trace POST /foo message=hello
+
+    trace really runs the request, so a POST writes to the configured database.
+
+    TEXT;
+
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
+function routes(): void {
+    foreach (Application::create(debug: false)->routes()->all() as $route) {
+        printf("%-7s %-24s %-15s %s\n", $route->method, $route->path, $route->getName() ?? '', implode('::', $route->action) . '()');
+    }
+}
+
+function trace(string $method, string $uri, array $fields): void {
+    parse_str(implode('&', $fields), $body);
+    parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+    $kernel = Application::create(debug: true);
+    assert($kernel instanceof TracingKernel);
+    $response = $kernel->handle(new Request(strtoupper($method), $uri, $query, $body));
+
+    $depth = [];
+    foreach ($kernel->tracer()->spans() as $span) {
+        $depth[$span['id']] = $span['parent'] === null ? 0 : $depth[$span['parent']] + 1;
+        $label = preg_replace('/\s+/', ' ', $span['label']);
+        $note = $span['detail']['from'] ?? $span['detail']['threw'] ?? '';
+        printf("%8.2f ms  %s%-10s %s%s\n", $span['time'], str_repeat('  ', $depth[$span['id']]), $span['type'], $label, $note === '' ? '' : "  ({$note})");
+    }
+    echo "\nHTTP {$response->status}\n{$response->body}\n";
+}
+
+try {
+    match (true) {
+        $argc === 2 && $argv[1] === 'routes' => routes(),
+        $argc >= 4 && $argv[1] === 'trace' => trace($argv[2], $argv[3], array_slice($argv, 4)),
+        default => (static function () use ($argc): never {
+            fwrite($argc === 1 ? STDOUT : STDERR, USAGE);
+            exit($argc === 1 ? 0 : 1);
+        })(),
+    };
+} catch (Throwable $exception) {
+    fwrite(STDERR, $exception->getMessage() . "\n");
+    exit(1);
+}

@@ -25,10 +25,10 @@ use ReflectionParameter;
  */
 class Container {
     /** @var array<string, array{factory: Closure, shared: bool}> */
-    private array $bindings = [];
+    protected array $bindings = [];
 
     /** @var array<string, mixed> Shared results of instance() and singleton(). */
-    private array $instances = [];
+    protected array $instances = [];
 
     /** @var list<string> Services being built right now, used to report cycles. */
     private array $resolving = [];

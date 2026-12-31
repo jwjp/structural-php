@@ -14,3 +14,5 @@ PASSWORD = "change-me"
 
 [APP]
 READ_ONLY = "false"
+; Records requests at /_trace and explains errors. Never turn it on in production.
+DEBUG = "false"

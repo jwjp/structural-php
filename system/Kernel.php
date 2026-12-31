@@ -39,11 +39,10 @@ class Kernel {
 
     public function handle(Request $request): Response {
         try {
-            return (new Pipeline($this->container))
-                ->process($request, $this->middleware, fn (Request $request): Response => $this->dispatch($request));
+            return $this->container->get(Pipeline::class)->process($request, $this->middleware, fn (Request $request): Response => $this->dispatch($request));
         } catch (Throwable $exception) {
             // Reached only when no HandleErrors middleware is registered, or it failed itself.
-            return HandleErrors::render($exception);
+            return HandleErrors::render($exception, $request);
         }
     }
 
@@ -57,7 +56,7 @@ class Kernel {
         }
 
         [$route, $parameters] = $this->routes->match($request);
-        return (new Pipeline($this->container))->process(
+        return $this->container->get(Pipeline::class)->process(
             $request,
             $route->getMiddleware(),
             fn (Request $request): Response => $this->callAction($route, $parameters, $request)
