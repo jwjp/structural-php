@@ -2,7 +2,7 @@
 
 **[Try it in your browser](https://jiwon.io/structural-php/)** — change the framework, send requests and see every step inside, without installing anything. Also [in Korean (한국어)](https://jiwon.io/structural-php/ko/).
 
-`structural-php` is a small PHP framework built from scratch to study how framework internals work. Each part is short enough to read in one sitting and has its own walkthrough in [`docs/`](docs/):
+`structural-php` is a small PHP framework built from scratch to study how framework internals work. Each part is short enough to read in one sitting and has its own walkthrough in [`docs/`](docs/), also [in Korean](docs/ko/):
 
 | Part | Code | Walkthrough |
 | --- | --- | --- |
@@ -61,6 +61,7 @@ The [workshop](workshop/README.md) has eight lessons in which you write a contai
 
 ```bash
 php bin/workshop 1
+php bin/workshop run    # start the framework with the classes you wrote in place of its own
 ```
 
 The same lessons run [in the browser](https://jiwon.io/structural-php/#workshop), also [in Korean](https://jiwon.io/structural-php/ko/#workshop) (`--lang=ko` on the command line).

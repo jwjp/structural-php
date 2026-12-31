@@ -1,6 +1,6 @@
 # Migrations
 
-Code: [`system/Database/Migrator.php`](../system/Database/Migrator.php), [`Schema.php`](../system/Database/Schema.php), [`bin/migrate`](../bin/migrate) · Tests: [`tests/database.php`](../tests/database.php)
+[한국어](ko/migrations.md) · Code: [`system/Database/Migrator.php`](../system/Database/Migrator.php), [`Schema.php`](../system/Database/Schema.php), [`bin/migrate`](../bin/migrate) · Tests: [`tests/database.php`](../tests/database.php)
 
 ## Why
 

@@ -76,6 +76,44 @@ test('every lesson starts at step one and accepts its solution', async ({ page }
   await expect(page.getByRole('heading', { name: 'All 6 steps pass' }), 'The code is still there').toBeVisible();
 });
 
+test('compares two runs of a request', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.locator('#answer')).toHaveText('HTTP 200');
+  await page.getByRole('tab', { name: 'Compare' }).click();
+  await expect(page.locator('#changes')).toContainText('send the same request again');
+
+  await page.getByLabel('File').selectOption('src/Application.php');
+  const code = readFileSync(new URL('../../src/Application.php', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  await write(page, '#app-editor', code.replace('[SecurityHeaders::class, HandleErrors::class', '[HandleErrors::class'));
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.locator('#changes')).toContainText('Steps that no longer run:');
+  await expect(page.locator('#changes tr.gone').getByText('App\\Middleware\\SecurityHeaders').first()).toBeVisible();
+  await expect(page.locator('#changes')).toContainText('The answer is the same.');
+  await expect(page.locator('#changes')).toContainText('src/Application.php');
+});
+
+test('runs the framework with classes from the workshop', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.locator('#parts')).toContainText('Finish a workshop lesson');
+  await page.goto('./#workshop/2-pipeline');
+  await write(page, '#lesson-editor', solution('2-pipeline'));
+  await page.getByRole('button', { name: 'Check' }).click();
+  await page.getByRole('button', { name: 'Run the framework with my pipeline' }).click();
+  await expect(page.locator('#answer')).toHaveText('HTTP 200 · with your pipeline');
+  await expect(inside(page).getByText('SampleViewController::index()')).toBeVisible();
+  await page.getByRole('tab', { name: 'Compare' }).click();
+  await expect(page.locator('#changes')).toContainText('Both runs took the same steps. The answer is the same.');
+
+  // A mistake in my class changes what the framework does: the innermost layer now runs first.
+  await page.goto('./#workshop/2-pipeline');
+  await write(page, '#lesson-editor', solution('2-pipeline').replace('array_reverse($layers)', '$layers'));
+  await page.getByRole('link', { name: 'X-ray' }).click();
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.locator('#changes tr.added').first()).toBeVisible();
+  await page.getByLabel('pipeline').uncheck();
+  await expect(page.locator('#answer')).toHaveText('HTTP 200');
+});
+
 /** Clicks "Share" and returns the link that it copies. */
 async function shareLink(page, button) {
   // Not every browser lets a test read the clipboard.
@@ -146,10 +184,13 @@ test('works in Korean', async ({ page }) => {
   await page.getByRole('button', { name: /POST \/foobar/ }).click();
   await expect(page.locator('#answer')).toHaveText('HTTP 201');
   await expect(inside(page).getByText('데이터베이스에 SQL을 보냅니다')).toBeVisible();
+  for (const link of await inside(page).getByRole('link', { name: '자세히' }).all()) {
+    await expect(link).toHaveAttribute('href', /\/main\/docs\/ko\/\w+\.md$/);
+  }
   // Nothing of the explanation is left in English.
   await expect(inside(page).getByText(/Read more|Each row|Answered|The |A /)).toHaveCount(0);
 
-  await page.getByRole('link', { name: '워크숍' }).click();
+  await page.getByRole('link', { name: '워크숍', exact: true }).click();
   await expect(page.getByRole('heading', { name: '1/7단계: 클래스 이름으로 객체 만들기' })).toBeVisible();
   // Some Korean fonts show a backslash as a won sign.
   expect(await page.locator('#lesson-editor .cm-scroller').evaluate((node) => getComputedStyle(node).fontFamily)).toContain('Consolas');

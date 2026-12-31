@@ -94,7 +94,7 @@ abstract class Database {
         if ($path !== ':memory:') {
             // Relative paths start at the project root, not at the directory PHP was started from.
             $path = preg_match('#^(/|\\\\|[A-Za-z]:)#', $path) ? $path : dirname(__DIR__) . '/' . $path;
-            if (!is_dir(dirname($path)) && !mkdir(dirname($path), 0775, true) && !is_dir(dirname($path))) {
+            if (!is_dir(dirname($path)) && !@mkdir(dirname($path), 0775, true) && !is_dir(dirname($path))) {
                 throw new RuntimeException('The directory of the SQLite database cannot be created.');
             }
         }

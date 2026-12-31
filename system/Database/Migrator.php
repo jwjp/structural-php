@@ -128,7 +128,7 @@ class Migrator {
         if ($slug === '') {
             throw new InvalidArgumentException('Describe the migration, e.g. "create users table".');
         }
-        if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+        if (!is_dir($directory) && !@mkdir($directory, 0775, true) && !is_dir($directory)) {
             throw new RuntimeException('Cannot create the migrations directory.');
         }
         $path = $directory . '/' . date('Y_m_d_His', $timestamp ?? time()) . "_{$slug}.php";

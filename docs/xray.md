@@ -1,6 +1,6 @@
 # Request X-ray
 
-Code: [`system/Debug/`](../system/Debug/) · Tests: [`tests/debug.php`](../tests/debug.php)
+[한국어](ko/xray.md) · Code: [`system/Debug/`](../system/Debug/) · Tests: [`tests/debug.php`](../tests/debug.php)
 
 ![The X-ray of one request: middleware, route, services, controller and SQL as nested rows with durations](images/xray.png)
 
@@ -30,6 +30,10 @@ This really runs the request, so a `POST` writes to the configured database. In 
 - **Laziness.** `GET /` has no `PDO` row. The connection is a singleton factory, and that page never needs it.
 - **Route order.** Open the `route` row to see each route that was tried before one matched.
 - **Compiling once.** Change a template and reload: a `compile` row appears, and it is gone on the next request.
+
+## Comparing two runs
+
+The [playground](https://jiwon.io/structural-php/) has a *Compare* tab. Send a request, change some code and send the same request again: it lines up both lists of steps and marks the ones that are gone or new. Try removing `SecurityHeaders` in `src/Application.php`, or swapping two middleware.
 
 ## How it works
 

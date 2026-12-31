@@ -139,7 +139,7 @@ class View {
         $target = $this->cachePath . '/' . sha1(Compiler::VERSION . $source) . '.php';
         // "<=" also recompiles when both files changed within the same second.
         if (!is_file($target) || filemtime($target) <= filemtime($source)) {
-            if (!is_dir($this->cachePath) && !mkdir($this->cachePath, 0775, true) && !is_dir($this->cachePath)) {
+            if (!is_dir($this->cachePath) && !@mkdir($this->cachePath, 0775, true) && !is_dir($this->cachePath)) {
                 throw new TemplateException('Cannot create the template cache directory.');
             }
             $php = $this->compile($name, $source);

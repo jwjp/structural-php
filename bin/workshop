@@ -31,6 +31,34 @@ function relative(string $path): string {
 }
 
 $choice = $argv[1] ?? null;
+if ($choice === 'run') {
+    require "{$root}/parts.php";
+    $wanted = array_slice($argv, 2);
+    $parts = [];
+    foreach (array_keys(Workshop\PARTS) as $lesson) {
+        $file = "{$root}/my/{$lesson}.php";
+        if ($wanted !== [] && !in_array($lesson, $wanted, true) && !in_array(strtok($lesson, '-'), $wanted, true)) {
+            continue;
+        }
+        if (is_file($file) && check($root, $lesson, $file, $language)['error'] === null) {
+            $parts[] = $lesson;
+        } else {
+            echo "  not finished yet: {$lesson}\n";
+        }
+    }
+    if ($parts === []) {
+        fwrite(STDERR, "Finish one of these lessons first. The others have no counterpart in the framework.\n");
+        exit(1);
+    }
+    echo '  running with your ', implode(', ', $parts), "\n\nOpen http://127.0.0.1:8000 and http://127.0.0.1:8000/_trace, and stop with Ctrl+C.\n\n";
+    $base = dirname($root);
+    passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg("{$base}/bin/migrate") . ' migrate', $status);
+    if ($status === 0) {
+        putenv('WORKSHOP_PARTS=' . implode(',', $parts));
+        passthru(escapeshellarg(PHP_BINARY) . ' -S 127.0.0.1:8000 -t ' . escapeshellarg("{$base}/public") . ' ' . escapeshellarg("{$root}/serve.php"), $status);
+    }
+    exit($status);
+}
 if ($choice === null) {
     echo "Build the framework yourself. Your files are kept in workshop/my/.\n\n";
     foreach ($lessons as $lesson) {
@@ -38,7 +66,7 @@ if ($choice === null) {
         $result = check($root, $lesson, is_file($file) ? $file : "{$root}/{$lesson}/start.php", $language);
         printf("  %s  %-14s %d of %d steps\n", $result['error'] === null ? 'done' : '    ', $lesson, $result['passed'], $result['total']);
     }
-    echo "\nStart or continue with: php bin/workshop 1\n";
+    echo "\nStart or continue with: php bin/workshop 1\nRun the framework with your classes: php bin/workshop run\n";
     exit(0);
 }
 
