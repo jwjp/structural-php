@@ -1,6 +1,16 @@
+; Optional. Without this file the application uses SQLite in .runtime/database.sqlite.
+
 [DATABASE]
+DRIVER = "mysql"
 HOST = "127.0.0.1"
 PORT = "3306"
 DBNAME = "structural_php"
 USERNAME = "structural_php"
 PASSWORD = "change-me"
+
+; For SQLite at another location, use these two instead:
+; DRIVER = "sqlite"
+; PATH = ".runtime/database.sqlite"
+
+[APP]
+READ_ONLY = "false"

@@ -11,9 +11,13 @@
   },
   "scripts": {
     "test": "@php tests/run.php",
-    "test:mysql": "@php tests/mysql.php",
+    "test:database": "@php tests/database.php",
     "lint": "@php tests/lint.php",
     "migrate": "@php bin/migrate",
+    "start": [
+      "@php bin/migrate migrate",
+      "@serve"
+    ],
     "serve": [
       "Composer\\Config::disableProcessTimeout",
       "@php -S 127.0.0.1:8000 -t public public/index.php"
@@ -22,7 +26,10 @@
   "require": {
     "php": ">=8.2",
     "ext-pdo": "*",
-    "ext-pdo_mysql": "*",
     "ext-ctype": "*"
+  },
+  "suggest": {
+    "ext-pdo_sqlite": "Runs the application without a database server",
+    "ext-pdo_mysql": "Connects to MySQL or MariaDB"
   }
 }

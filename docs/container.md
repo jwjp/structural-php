@@ -64,8 +64,8 @@ Keeping defaults is a deliberate choice: an optional dependency is only filled w
 
 ```php
 // Route /foo/{fooId}
-public function updateFooById(string $fooId, Request $request): false|int
-//                            ^ from the URL  ^ from the container
+public function updateFoo(string $fooId, Request $request): array
+//                        ^ from the URL  ^ from the container
 ```
 
 ## Errors you will see

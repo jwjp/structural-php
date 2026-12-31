@@ -7,46 +7,37 @@
 | Dependency injection container | `system/Container.php` | [docs/container.md](docs/container.md) |
 | Routing and middleware pipeline | `system/Routing/`, `system/Middleware/`, `system/Kernel.php` | [docs/middleware.md](docs/middleware.md) |
 | Template engine | `system/View/` | [docs/templates.md](docs/templates.md) |
-| Migrations | `system/Database/`, `bin/migrate` | [docs/migrations.md](docs/migrations.md) |
+| Migrations and schema builder | `system/Database/`, `bin/migrate` | [docs/migrations.md](docs/migrations.md) |
 | Query builder | `system/QueryBuilder.php` | [Query Builder](#query-builder) below |
 
-There are no runtime dependencies. Composer is used only for PSR-4 autoloading; everything else is plain PHP, PDO and MySQL.
+There are no runtime dependencies. Composer is used only for PSR-4 autoloading; everything else is plain PHP and PDO.
 
 If you want a framework that shows how to build an application (sign-up, sessions, CSRF, a board), see [php-mvc](https://github.com/jwjp/php-mvc). This project focuses on the machinery underneath.
 
-## Requirements
+## Quick start
 
-- PHP 8.2 or newer
-- Composer
-- MySQL 8 or MariaDB with PDO MySQL enabled
-- PHP extensions: `pdo`, `pdo_mysql`, `ctype`
-
-## Install
+You need PHP 8.2 or newer with `pdo_sqlite`, and Composer.
 
 ```bash
 composer install
-cp .ini.example .ini
+composer start
 ```
 
-Edit `.ini` for local development, or provide the same values with environment variables:
+This creates a SQLite database in `.runtime/`, runs the migrations and serves `http://127.0.0.1:8000/`. There is nothing to configure.
 
 ```bash
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=structural_php
-DB_USERNAME=structural_php
-DB_PASSWORD=change-me
+curl -i -X POST http://127.0.0.1:8000/foo -d message=hello
+curl http://127.0.0.1:8000/foo
 ```
 
-Create the database, then run the migrations:
+On Windows, enable the driver by removing the `;` in front of `extension=pdo_sqlite` in `php.ini`.
+
+### Using MySQL or MariaDB
+
+Enable `pdo_mysql`, copy `.ini.example` to `.ini` and edit it, or set `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. Create the database, then:
 
 ```bash
 composer migrate -- migrate
-```
-
-Start the development server and open `http://127.0.0.1:8000/`:
-
-```bash
 composer serve
 ```
 
@@ -67,10 +58,10 @@ public/index.php          Request::fromGlobals()
 `src/Application.php` is the one place where services are registered, and `src/routes.php` is the route table:
 
 ```php
-$routes->get('/foo/{fooId}', [SampleController::class, 'readFooById'])->name('foo.show');
+$routes->get('/foo/{fooId:\d+}', [SampleController::class, 'foo'])->name('foo.show');
 
 $routes->group('', function (Routes $routes): void {
-    $routes->post('/foo', [SampleController::class, 'createFooWithQB'])->name('foo.store');
+    $routes->post('/foo', [SampleController::class, 'createFoo'])->name('foo.store');
 }, middleware: [ReadOnlyMode::class]);
 ```
 
@@ -78,15 +69,15 @@ Controllers are plain classes. Constructor dependencies are injected by type, ro
 
 ```php
 class SampleController {
-    public function __construct(private readonly SampleService $service) {
+    public function __construct(private readonly SampleService $service, private readonly Routes $routes) {
     }
 
-    public function readFooById(string $fooId): false|array {
-        return $this->service->readFooById($fooId);
+    public function foo(string $fooId): array {
+        return $this->service->foo($fooId);
     }
 
-    public function createFooWithQB(Request $request): false|int|array|string {
-        return $this->service->createFooWithQB($request->input()['message'] ?? null);
+    public function updateFoo(string $fooId, Request $request): array {
+        return $this->service->updateFoo($fooId, $request->input()['message'] ?? null);
     }
 }
 ```
@@ -97,28 +88,34 @@ An action returns a `Response`, or any other value, which is encoded as JSON. `H
 
 | Setting | Meaning |
 | --- | --- |
-| `[DATABASE]` `HOST`, `PORT`, `DBNAME`, `USERNAME`, `PASSWORD` | Connection settings. `DB_*` environment variables override them. |
+| `[DATABASE]` `DRIVER` | `mysql` or `sqlite`. When missing: MySQL if any of the settings below is present, otherwise SQLite. |
+| `[DATABASE]` `HOST`, `PORT`, `DBNAME`, `USERNAME`, `PASSWORD` | MySQL connection. |
+| `[DATABASE]` `PATH` | SQLite file, `.runtime/database.sqlite` by default. |
 | `[APP]` `READ_ONLY` | `"true"` makes write routes answer `503`. It is an example of route middleware. |
 
-Compiled templates are cached in `.runtime/views/`, which is ignored by Git. The web server needs write access to it.
+The environment variables `DB_DRIVER`, `DB_PATH`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` override the file. Times are stored in UTC on both databases.
+
+Compiled templates are cached in `.runtime/views/`. `.runtime/` is ignored by Git, and the web server needs write access to it.
 
 ## Sample routes
 
 | Method | Path | Name | Action |
 | --- | --- | --- | --- |
 | `GET` | `/`, `/sample/view` | `home`, `sample.view` | Render the sample page |
-| `GET` | `/foo` | `foo.index` | List active foo rows |
-| `POST` | `/foo` | `foo.store` | Create a foo row |
+| `GET` | `/foo?page=1` | `foo.index` | List foo rows, newest first, 50 per page |
+| `POST` | `/foo` | `foo.store` | Create a foo row from `message` |
 | `GET` | `/foo/{fooId}` | `foo.show` | Read one foo row |
-| `PUT` | `/foo/{fooId}` | `foo.update` | Update one foo row |
-| `DELETE` | `/foo/{fooId}` | `foo.destroy` | Soft-delete one foo row |
-| `GET` | `/bar` | `bar.index` | List active bar rows |
-| `POST` | `/bar` | `bar.store` | Create a bar row for an active foo |
+| `PUT` | `/foo/{fooId}` | `foo.update` | Update its `message` |
+| `DELETE` | `/foo/{fooId}` | `foo.destroy` | Soft-delete it |
+| `GET` | `/bar?page=1` | `bar.index` | List bar rows, newest first, 50 per page |
+| `POST` | `/bar` | `bar.store` | Create a bar row from `fooId` and `comment` |
 | `GET` | `/bar/{barId}` | `bar.show` | Read one bar row |
-| `PUT` | `/bar/{barId}` | `bar.update` | Update one bar row |
-| `DELETE` | `/bar/{barId}` | `bar.destroy` | Soft-delete one bar row |
-| `GET` | `/foobar/{fooId}` | `foobar.show` | Read active bars for an active foo |
-| `POST` | `/foobar` | `foobar.store` | Create related foo and bar rows in one transaction |
+| `PUT` | `/bar/{barId}` | `bar.update` | Update its `comment` |
+| `DELETE` | `/bar/{barId}` | `bar.destroy` | Soft-delete it |
+| `GET` | `/foobar/{fooId}` | `foobar.show` | Read the bars of one foo |
+| `POST` | `/foobar` | `foobar.store` | Create a foo from `fooMessage` and a bar from `barComment` in one transaction |
+
+Creating answers `201` with a `Location` header, deleting answers `204`, a missing row is `404` and invalid input is `400`.
 
 JSON and `application/x-www-form-urlencoded` request bodies are supported. `POST` requests with `_method=PUT`, `_method=PATCH` or `_method=DELETE` are accepted for HTML forms.
 
@@ -140,18 +137,19 @@ Identifier and sort inputs are validated before SQL is generated. Write queries 
 ```bash
 composer lint
 composer test
+composer test:database
 ```
 
-The MySQL integration tests run the migrations, roll them back and send requests through the kernel. They drop and recreate tables, so use a disposable database:
+The database tests run the migrations, roll them back and send requests through the kernel. They use SQLite in memory by default. To run them on MySQL or MariaDB, name a disposable database; its tables are dropped:
 
 ```bash
 TEST_MYSQL_DSN='mysql:host=127.0.0.1;port=3306;dbname=structural_php_test;charset=utf8mb4' \
 TEST_MYSQL_USER=root \
 TEST_MYSQL_PASSWORD= \
-composer test:mysql
+composer test:database
 ```
 
-GitHub Actions runs all three on PHP 8.2 to 8.5 with a MySQL 8 service.
+GitHub Actions runs everything on PHP 8.2 to 8.5 with SQLite, MySQL 8.0 and 8.4, and MariaDB 11.4.
 
 ## Upgrading from the lifecycle router
 
@@ -163,6 +161,12 @@ Earlier versions used `RouterLifecycle` with fixed `middleware()`, `guard()`, `i
 - Views live in `views/*.tpl` and use the template syntax. `public/` now holds only the front controller and static assets.
 - `database/schema.sql` became the first migration. On a database created from the old schema, record it as applied instead of running it:
   `INSERT INTO migrations (name, batch) VALUES ('2025_08_18_000000_create_foo_and_bar_tables', 1);` after running `composer migrate -- status` once to create the table.
+
+## Upgrading the sample API
+
+The sample routes used to answer `200` for everything: a missing row was `[]`, a write returned the number of affected rows. They now return one object per row and the status codes listed above. In the code, `SampleModel`, `SampleService` and `SampleController` share short method names such as `foo()`, `createFoo()` and `barsOf()`. The tables did not change.
+
+New MySQL connections use UTC, so rows written earlier in another time zone keep their old local times.
 
 ## Notes
 
