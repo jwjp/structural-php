@@ -1,0 +1,68 @@
+<?php
+
+/** The reference solutions must pass, the starting files must fail at the first step, and bad code must be explained. */
+
+require __DIR__ . '/bootstrap.php';
+
+/** Starts all checks first and reads the answers afterwards, so they run side by side. */
+function workshopChecks(array $jobs): array {
+    $running = [];
+    foreach ($jobs as $name => [$lesson, $file]) {
+        $command = [PHP_BINARY, dirname(__DIR__) . '/workshop/check.php', $lesson, $file];
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+        $running[$name] = [$process, $pipes[1]];
+    }
+    return array_map(static function (array $job): array {
+        $output = (string) stream_get_contents($job[1]);
+        fclose($job[1]);
+        proc_close($job[0]);
+        return json_decode($output, true) ?? throw new RuntimeException("Not JSON: {$output}");
+    }, $running);
+}
+
+$root = dirname(__DIR__) . '/workshop';
+$scratch = sys_get_temp_dir() . '/structural-workshop-' . bin2hex(random_bytes(4));
+mkdir($scratch);
+$write = static function (string $name, string $code) use ($scratch): string {
+    file_put_contents("{$scratch}/{$name}.php", $code);
+    return "{$scratch}/{$name}.php";
+};
+$pipeline = static fn (string $body): string => "<?php\nnamespace Workshop;\nclass Pipeline { function run(array \$layers, callable \$handler, string \$request): string {\n{$body}\n} }";
+
+$jobs = [
+    'broken syntax' => ['2-pipeline', $write('syntax', "<?php\nclass {")],
+    'endless recursion' => ['2-pipeline', $write('recursion', $pipeline('return $this->run($layers, $handler, $request);'))],
+    'exit' => ['2-pipeline', $write('exit', $pipeline('exit;'))],
+    'printing' => ['2-pipeline', $write('printing', $pipeline("echo 'debug'; return \$handler(\$request);"))],
+    // Walks through a shared list, so calling $next twice skips a layer.
+    'shared position' => ['2-pipeline', $write('shared', $pipeline('$i = 0; $next = function ($r) use (&$next, &$i, $layers, $handler) {
+        return isset($layers[$i]) ? $layers[$i++]($r, $next) : $handler($r); }; return $next($request);'))],
+];
+$lessons = array_map('basename', glob("{$root}/*-*", GLOB_ONLYDIR));
+foreach ($lessons as $lesson) {
+    $jobs["solution {$lesson}"] = [$lesson, "{$root}/{$lesson}/solution.php"];
+    $jobs["start {$lesson}"] = [$lesson, "{$root}/{$lesson}/start.php"];
+}
+$results = workshopChecks($jobs);
+array_map('unlink', glob("{$scratch}/*.php"));
+rmdir($scratch);
+
+$tests = [];
+foreach ($lessons as $lesson) {
+    $tests["{$lesson}: the solution passes and the start does not"] = static function () use ($results, $lesson): void {
+        $solution = $results["solution {$lesson}"];
+        testSame(null, $solution['error']);
+        testTrue($solution['total'] >= 5 && $solution['passed'] === $solution['total']);
+        $start = $results["start {$lesson}"];
+        testSame(0, $start['passed']);
+        testTrue(str_contains($start['error'], 'is not written yet.') && $start['step']['hint'] !== '');
+    };
+}
+$tests['mistakes are explained instead of crashing the tool'] = static function () use ($results): void {
+    testTrue(str_contains($results['broken syntax']['error'], 'syntax error') && str_contains($results['broken syntax']['error'], '(line 2)'));
+    testTrue($results['endless recursion']['error'] !== null && $results['endless recursion']['step'] !== null);
+    testTrue(str_contains($results['exit']['error'], 'stopped early'));
+    testSame([1, 'debugdebug'], [$results['printing']['passed'], $results['printing']['output']]);
+    testSame(4, $results['shared position']['passed'], 'The last step catches a shared position.');
+};
+exit(testRun($tests));

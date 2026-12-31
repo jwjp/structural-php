@@ -53,6 +53,9 @@ jobs:
       - name: Test
         run: composer test
 
+      - name: Workshop lessons
+        run: composer test:workshop
+
       - name: Database tests on SQLite
         run: composer test:database
 
